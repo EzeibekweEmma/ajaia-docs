@@ -41,3 +41,60 @@ select {
   background: #c7d2fe;
   color: #1e1b4b;
 }
+
+.tiptap {
+  min-height: 58vh;
+  color: #1e293b;
+  font-size: 1rem;
+  line-height: 1.75;
+  outline: none;
+}
+
+.tiptap > *:first-child {
+  margin-top: 0;
+}
+
+.tiptap p {
+  margin: 0.75rem 0;
+}
+
+.tiptap h1 {
+  margin: 1.75rem 0 0.75rem;
+  color: #0f172a;
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.tiptap h2 {
+  margin: 1.5rem 0 0.625rem;
+  color: #0f172a;
+  font-size: clamp(1.375rem, 3vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.tiptap ul,
+.tiptap ol {
+  margin: 0.75rem 0;
+  padding-left: 1.75rem;
+}
+
+.tiptap ul {
+  list-style: disc;
+}
+
+.tiptap ol {
+  list-style: decimal;
+}
+
+.tiptap li {
+  margin: 0.25rem 0;
+  padding-left: 0.25rem;
+}
+
+.tiptap li p {
+  margin: 0;
+}
