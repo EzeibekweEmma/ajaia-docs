@@ -21,9 +21,15 @@ export default async function LoginPage() {
         <LoginForm />
       </section>
 
-      <aside className="relative hidden overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:justify-end">
-        <div aria-hidden="true" className="absolute -right-24 -top-20 size-96 rounded-full bg-indigo-500/30 blur-3xl" />
-        <div aria-hidden="true" className="absolute -bottom-32 -left-20 size-96 rounded-full bg-cyan-400/20 blur-3xl" />
+      <aside className="relative hidden overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:pb-28 lg:justify-end">
+        <div
+          aria-hidden="true"
+          className="absolute -right-24 -top-20 size-96 rounded-full bg-indigo-500/30 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -bottom-32 -left-20 size-96 rounded-full bg-cyan-400/20 blur-3xl"
+        />
         <div className="relative max-w-lg">
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-300">
             A focused writing space
@@ -32,9 +38,15 @@ export default async function LoginPage() {
             Create polished documents and share the work that matters.
           </p>
           <div className="mt-10 grid grid-cols-3 gap-3 text-sm text-slate-300">
-            <span className="rounded-xl border border-white/10 bg-white/5 p-3">Rich text</span>
-            <span className="rounded-xl border border-white/10 bg-white/5 p-3">Autosave</span>
-            <span className="rounded-xl border border-white/10 bg-white/5 p-3">Sharing</span>
+            <span className="rounded-xl border border-white/10 bg-white/5 p-3">
+              Rich text
+            </span>
+            <span className="rounded-xl border border-white/10 bg-white/5 p-3">
+              Autosave
+            </span>
+            <span className="rounded-xl border border-white/10 bg-white/5 p-3">
+              Sharing
+            </span>
           </div>
         </div>
       </aside>

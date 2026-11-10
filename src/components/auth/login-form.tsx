@@ -4,16 +4,14 @@ import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
-import { DEMO_USERS } from "@/lib/auth/demo-credentials";
-
 type LoginResponse = {
   message?: string;
 };
 
 export function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState<string>(DEMO_USERS[0].email);
-  const [password, setPassword] = useState<string>(DEMO_USERS[0].password);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -44,13 +42,6 @@ export function LoginForm() {
     }
   }
 
-  function selectDemoAccount(index: number) {
-    const user = DEMO_USERS[index];
-    setEmail(user.email);
-    setPassword(user.password);
-    setError(null);
-  }
-
   return (
     <div className="w-full max-w-md">
       <div className="mb-8">
@@ -69,7 +60,7 @@ export function LoginForm() {
           Sign in to your workspace
         </h1>
         <p className="mt-3 leading-7 text-slate-600">
-          Use a demo account to review ownership and collaboration flows.
+          Enter your account credentials to continue.
         </p>
       </div>
 
@@ -85,6 +76,7 @@ export function LoginForm() {
             id="email"
             name="email"
             onChange={(event) => setEmail(event.target.value)}
+            placeholder="alice@ajaia.dev"
             required
             type="email"
             value={email}
@@ -130,27 +122,6 @@ export function LoginForm() {
           )}
         </button>
       </form>
-
-      <div className="mt-8 border-t border-slate-200 pt-6">
-        <p className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
-          Demo credentials
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {DEMO_USERS.map((user, index) => (
-            <button
-              aria-pressed={email === user.email && password === user.password}
-              className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus:ring-4 focus:ring-indigo-100"
-              key={user.email}
-              onClick={() => selectDemoAccount(index)}
-              type="button"
-            >
-              <span className="block text-sm font-semibold text-slate-900">{user.name}</span>
-              <span className="mt-1 block text-xs text-slate-600">{user.email}</span>
-              <span className="block text-xs text-slate-600">{user.password}</span>
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

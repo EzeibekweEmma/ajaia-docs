@@ -1,196 +1,136 @@
-# Ajaia Docs Architecture
+# Architecture
 
 ## Overview
 
-Ajaia Docs is a single Next.js application with server-rendered pages, client-side productivity interactions, Route Handler APIs, and persistent PostgreSQL storage. It intentionally avoids a separate backend service so authentication, validation, authorization, and deployment remain coherent within the assessment timebox.
-
-The main request path is:
+I kept Ajaia Docs as one Next.js application. Server Components load protected pages, Client Components handle interactive UI, Route Handlers expose the API, and Prisma writes to PostgreSQL.
 
 ```text
 Browser
-  -> Next.js page or Route Handler
-  -> signed session verification
+  -> Next.js page or API route
+  -> signed session check
   -> Zod validation
-  -> document/sharing service
-  -> reusable permission check
-  -> Prisma Client with PostgreSQL adapter
+  -> document or sharing service
+  -> permission check
+  -> Prisma
   -> PostgreSQL
 ```
 
-## Frontend and backend boundaries
+This kept the deployment simple while still separating UI, HTTP handling, authorization, and data access.
 
-Server Components load authenticated pages and initial data:
+## Frontend and backend boundary
 
-- `/login` redirects authenticated users to the dashboard.
-- `/dashboard` requires a user and fetches owned/shared documents on the server.
-- `/documents/[id]` requires a user, performs an authorized lookup, and passes safe document data into the editor.
+I load `/dashboard` and `/documents/[id]` on the server after checking the session. The browser receives only the public user and document fields it needs.
 
-Client Components handle interactions that need local state:
+I use Client Components for:
 
-- Login and logout requests
-- Create and import controls
-- Dashboard card menus and confirmation dialogs
-- Tiptap editing and formatting
-- Autosave status and retry
-- Sharing search, role management, access removal, and ownership transfer
+- Login and logout
+- Creating and importing documents
+- Dashboard menus and confirmations
+- Tiptap and its toolbar
+- Autosave feedback and retry
+- Sharing, role changes, access removal, and ownership transfer
 
-Route Handlers are the trust boundary. UI visibility is only a convenience; every document mutation independently verifies the signed session and server-side permission.
+Hiding a button is not a security rule. Every API mutation checks the session and permission again on the server.
 
-## API surface
+## API
 
-| Route | Methods | Responsibility |
-| --- | --- | --- |
-| `/api/auth/login` | `POST` | Validate credentials and create the signed cookie session. |
-| `/api/auth/logout` | `POST` | Expire the session cookie. |
-| `/api/auth/session` | `GET` | Return the current public user or `401`. |
-| `/api/documents` | `GET`, `POST` | List accessible documents or create a blank owned document. |
-| `/api/documents/[id]` | `GET`, `PATCH`, `DELETE` | Read, update, or owner-delete a document. |
-| `/api/documents/[id]/shares` | `GET`, `POST` | Owner-only collaborator listing and access grants. |
-| `/api/documents/[id]/shares/[shareId]` | `PATCH`, `DELETE` | Owner-only role change or access removal. |
-| `/api/documents/[id]/ownership` | `POST` | Atomically transfer ownership to an existing collaborator. |
-| `/api/import` | `POST` | Validate, convert, and create an imported document. |
-| `/api/users` | `GET` | List other registered users using public fields only. |
+| Route | Purpose |
+| --- | --- |
+| `/api/auth/login`, `/logout`, `/session` | Session lifecycle |
+| `/api/documents` | List and create documents |
+| `/api/documents/[id]` | Read, update, and delete one document |
+| `/api/documents/[id]/shares` | List collaborators and grant access |
+| `/api/documents/[id]/shares/[shareId]` | Change a role or remove access |
+| `/api/documents/[id]/ownership` | Transfer ownership |
+| `/api/import` | Validate and import a file |
+| `/api/users` | Return registered users with public fields only |
 
-Expected failures use `401` for missing authentication, `403` for an authenticated user lacking permission, `404` when document existence should not be disclosed, and `400`/`413`/`415` for invalid input or imports.
+I use `401` for missing authentication, `403` for a known action the user cannot perform, and a safe `404` when revealing a private document would leak information. Invalid requests use `400`, `413`, or `415` where appropriate.
 
 ## Data model
 
-### User
+`User` stores a unique email, name, bcrypt password hash, and creation time.
 
-- `id`: CUID primary key
-- `name`
-- `email`: unique
-- `passwordHash`: bcrypt hash, mapped to `password_hash`
-- `createdAt`
+`Document` stores its title, Tiptap JSON content, owner, and timestamps. The content column is PostgreSQL `JSONB`.
 
-### Document
+`DocumentShare` joins a document to a user with either a `viewer` or `editor` role. A unique constraint on `(documentId, userId)` prevents duplicate access records.
 
-- `id`: CUID primary key
-- `title`
-- `content`: PostgreSQL `JSONB` containing Tiptap JSON
-- `ownerId`: foreign key to `User`
-- `createdAt`, `updatedAt`
-
-Indexes support owner and recent-document queries. Deleting a user cascades to owned documents; deleting a document cascades to its sharing records.
-
-### DocumentShare
-
-- `id`: CUID primary key
-- `documentId`
-- `userId`
-- `role`: `viewer` or `editor`
-- `createdAt`
-
-The unique constraint on `(documentId, userId)` is the final duplicate-sharing guard. A user becomes an owner through `Document.ownerId`, not through a share row.
-
-## Document storage format
-
-The editor stores structured Tiptap JSON in `Document.content`. The accepted tree is validated recursively with Zod, must have a root `doc` node, and is limited to approximately 1 MB when serialized.
-
-Structured JSON was chosen instead of raw HTML because it:
-
-- Maps directly to Tiptap state.
-- Avoids rendering arbitrary uploaded HTML.
-- Preserves semantic marks and nodes for future transformations.
-- Keeps validation and storage independent from browser DOM behavior.
-
-The current schema supports the nodes and marks required by the toolbar. The UI does not use `dangerouslySetInnerHTML` for document content.
+I use `Document.ownerId` as the source of ownership instead of representing the owner as another share.
 
 ## Authentication
 
-The seed creates assessment users with bcrypt cost 12 hashes. Login performs a bcrypt comparison even for an unknown email by using a fixed invalid hash, reducing useful account-enumeration timing differences.
-
-After successful login, `jose` signs an HS256 JWT containing the user ID, issuer, audience, issue time, and seven-day expiry. The cookie is:
+The seed hashes all passwords with bcrypt. Login compares the password and signs a seven-day HS256 token with `jose`. I store that token in a cookie with these settings:
 
 - HTTP-only
 - `SameSite=Lax`
 - Path `/`
 - Secure in production
-- Explicitly expired during logout
 
-Every protected operation resolves the token on the server and looks up a public user projection containing only `id`, `name`, and `email`.
+Protected requests verify the signature and then load only the user's `id`, `name`, and `email`. Logout expires the cookie.
 
-## Sharing and authorization
+## Authorization and sharing
 
-`getDocumentPermission` resolves one of `owner`, `editor`, `viewer`, or no access. Document and sharing services reuse this logic rather than trusting client-supplied owner or role information.
+My reusable permission helper resolves `owner`, `editor`, `viewer`, or no access.
 
-- Owner: read, edit, rename, share, change roles, remove access, delete, and transfer ownership.
-- Editor: read, edit, and rename.
-- Viewer: read only.
-- Unrelated user: no access; private document lookups resolve as not found.
+- Owners can read, edit, rename, share, remove access, delete, and transfer ownership.
+- Editors can read, edit, and rename.
+- Viewers can only read.
+- Unrelated users cannot discover or open the document.
 
-Sharing prevents self-sharing and checks for an existing share before insertion. The database unique constraint handles simultaneous duplicate grants.
+I prevent self-sharing in the service and prevent duplicates in both the service and database. Collaborators cannot share a document.
 
-Ownership transfer runs in a Prisma transaction. It conditionally changes `ownerId`, removes the new owner's now-redundant share, and upserts the previous owner as an editor. The conditional update prevents two concurrent transfers from both reporting success.
+Ownership transfer runs in one Prisma transaction. The selected collaborator becomes the owner, their old share is removed, and the previous owner becomes an editor. A conditional update protects against two transfers succeeding at the same time.
 
-## Autosave
+## Rich-text storage and autosave
 
-The editor owns a complete local draft consisting of title and Tiptap content. Changes set the state to **Unsaved changes** and schedule a save after 850 ms.
+I store Tiptap JSON instead of uploaded or edited HTML. Zod validates the document tree before it reaches the database, and the serialized content is limited to about 1 MB.
 
-The hook tracks revisions and permits only one in-flight request:
+The editor waits 850 ms after a change before saving. The autosave hook allows one request at a time and tracks draft revisions. If a newer change exists when an older request finishes, the older response cannot mark the newer draft as saved.
 
-1. Capture the current revision and complete draft.
-2. Send one `PATCH` request.
-3. Queue newer changes while the request is active.
-4. Ignore an older response for success-state purposes when a newer revision exists.
-5. Start the queued save after the active request finishes.
-
-A failure leaves the latest draft in memory, displays **Save failed**, and exposes a retry action. A `beforeunload` guard warns when unsaved changes remain. This is ordered sequential persistence, not real-time conflict resolution.
+On failure, I keep the draft in memory, show **Save failed**, and offer retry. I also warn before leaving with unsaved changes. This protects normal editing but is not a complete offline system.
 
 ## File import
 
-The Node.js import route accepts multipart uploads and enforces the rules again on the server:
+The import API accepts `.txt`, `.md`, and `.docx` files up to 1 MB. It checks the session, extension, size, empty content, filename, and converted JSON on the server.
 
-- Supported extensions: `.txt`, `.md`, `.docx`
-- Maximum input size: 1 MB
-- Empty, invalid UTF-8, null-containing, unsupported, and oversized files are rejected
-- Filenames are normalized and sanitized to a title no longer than 120 characters
-- Converted Tiptap JSON is checked for its own 1 MB limit
+- TXT lines become Tiptap paragraphs.
+- Markdown converts common headings, lists, bold, and italic content.
+- DOCX uses Mammoth to extract editable text.
 
-Text lines become paragraphs. Markdown supports headings, bullet/numbered lists, bold, and italic in a focused converter. DOCX files use Mammoth to extract editable text; layout fidelity is deliberately out of scope.
+I chose useful editable output over attempting to reproduce an entire Word layout.
 
-## Security and response data
+## Security choices
 
-- Password hashes are selected only during login and removed from the response.
-- User, owner, collaborator, and document queries use explicit public projections.
-- User-controlled JSON and sharing roles are validated with strict Zod objects.
-- Session secrets and database URLs remain server-side.
-- Imported content is converted to structured JSON rather than rendered as uploaded HTML.
-- Security headers disable framing, MIME sniffing, camera, microphone, and geolocation access and set a conservative referrer policy.
-- The Next.js disclosure header is disabled in the current configuration.
+- I never return password hashes.
+- Database URLs and session secrets stay on the server.
+- I validate request bodies and sharing roles with strict Zod schemas.
+- I convert imports to structured JSON instead of rendering uploaded HTML.
+- Security headers block framing, MIME sniffing, and unused browser permissions.
+- I disabled the `X-Powered-By` header.
+- Private lookups do not expose document existence to unrelated users.
 
-## Testing strategy
+## Testing
 
-Vitest runs in jsdom with React Testing Library. The 40 current tests include:
+I use Vitest with React Testing Library and jsdom. The 40 tests cover permissions, route responses, invalid updates and imports, login response fields, import conversion, autosave ordering and retry, sharing controls, role changes, and ownership transfer.
 
-- Owner, editor, viewer, and unrelated-user permission behavior
-- Owner-only deletion, sharing, role management, and ownership transfer
-- Route-level `400`, `401`, `403`, and `404` responses
-- Invalid updates and unsupported/empty/oversized imports
-- Public login response fields and generic invalid-credential errors
-- Tiptap import conversion and filename sanitization
-- Autosave request ordering, failure preservation, and retry
-- Sharing search, role selection, transfer confirmation, and dashboard entry point
+The service and route tests mock Prisma and authentication boundaries for speed. I also ran the complete authenticated workflow against local PostgreSQL and the production build.
 
-Service and route tests mock Prisma and authentication boundaries for speed and determinism. A disposable PostgreSQL integration suite would be the next testing layer.
+## Decisions and tradeoffs
 
-## Major decisions and tradeoffs
+- I chose one deployable Next.js app instead of a separate API service.
+- I used seeded credentials so the assessment is quick to review.
+- I used structured Tiptap JSON instead of raw HTML.
+- I used full-document debounced saves because they are reliable at this scale.
+- I kept collaboration sequential instead of adding incomplete real-time infrastructure.
+- I run production migrations explicitly instead of during the Vercel build.
 
-- **One deployable Next.js application:** reduces coordination and deployment overhead.
-- **Credentials and seeded users:** makes assessment review deterministic; public registration is intentionally absent.
-- **Sequential collaboration:** fulfills cross-user persistence without introducing WebSockets or CRDT complexity.
-- **Tiptap JSON:** safer and more maintainable than untrusted HTML.
-- **Route Handlers plus services:** routes handle HTTP concerns while services centralize database and authorization behavior.
-- **Debounced full-document saves:** simple and reliable for assessment-size documents, though less efficient than operational transforms for very large content.
-- **Manual production migrations:** avoids schema races during Vercel builds, at the cost of an explicit deployment step.
-- **Focused Markdown/DOCX import:** produces useful editable content without promising document-layout fidelity.
+## What I would add with another 2–4 hours
 
-## Improvements with another 2–4 hours
+My first priorities would be:
 
-1. Add disposable PostgreSQL integration tests for migrations, constraints, and full Route Handler flows.
-2. Add rate limiting and audit events for authentication and sharing changes.
-3. Add a full focus trap and keyboard navigation pass for every menu and modal.
-4. Add optimistic concurrency using an `updatedAt`/version precondition and a clear conflict UI.
-5. Add structured logging and production error monitoring.
-6. Add pagination or search for very large document and collaborator lists.
-7. Add CI that runs lint, typecheck, tests, and build before Vercel deployment.
+1. Add soft deletion with `deletedAt`, a bin page, restore, and permanent delete.
+2. Add light, dark, and system themes with a saved preference and contrast checks.
+3. Save local draft snapshots in IndexedDB and show offline/sync status.
+4. Add one Playwright flow for Alice sharing with Bob and add PostgreSQL-backed constraint tests if time remains.
+
+After that, I would add optimistic version checks, rate limiting, audit events, monitoring, and CI. Real-time CRDT or OT collaboration would need a separate, larger implementation window.
