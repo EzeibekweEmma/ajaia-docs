@@ -28,6 +28,11 @@ openssl rand -base64 32
 | --- | --- | --- |
 | Alice | `alice@ajaia.dev` | `alice12345` |
 | Bob | `bob@ajaia.dev` | `bob12345` |
+| Emmanuel | `emmanuel@ajaia.dev` | `emmanuel12345` |
+| David Baak | `david@ajaia.dev` | `david12345` |
+| John Nacho | `john@ajaia.dev` | `john12345` |
+| Faith Emma | `faith@ajaia.dev` | `faith12345` |
+| Michael | `michael@ajaia.dev` | `michael12345` |
 
 The seed is idempotent and stores only bcrypt password hashes. Demo credentials are also shown on the login screen.
 
