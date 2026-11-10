@@ -45,7 +45,7 @@ Target length: 4–6 minutes. Record the live deployment at `https://ajaia-docs-
    - Optionally show the ownership-transfer confirmation without completing it.
 
 7. **Quality and close — 30 seconds**
-   - Briefly show the repository documentation or terminal results: 40 tests, lint pass, and production build pass.
+   - Briefly show the project documentation or terminal results: 40 tests, lint pass, and production build pass.
    - State the known limitation: sequential collaboration rather than live cursors or real-time co-editing.
    - End on the dashboard or editor.
 

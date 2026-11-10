@@ -6,7 +6,7 @@ Ajaia Docs is a production-oriented collaborative document editor built with Nex
 
 ## Submission locations
 
-- Source repository: [https://github.com/EzeibekweEmma/ajaia-docs](https://github.com/EzeibekweEmma/ajaia-docs)
+- Source access: private; grant the reviewer access or provide a private source archive through the assessment's approved submission channel.
 - Local branch: `main`
 - Live deployment: [https://ajaia-docs-seven-roan.vercel.app](https://ajaia-docs-seven-roan.vercel.app)
 - Walkthrough recording: pending in `walkthrough-url.txt`
@@ -132,11 +132,11 @@ The primary assessment workflow uses Alice as owner and Bob as collaborator.
 - [x] Submission document completed
 - [x] Live URL reachable and Alice authentication verified
 - [x] No `.env`, Vercel state, private key, or generated client committed
-- [ ] Push the final Phase 8 documentation commit to GitHub
+- [ ] Push the final documentation commits to the private remote
 - [ ] Perform the scripted workflow once in the live browser while recording
 - [ ] Upload the walkthrough and replace the pending line in `walkthrough-url.txt`
 - [ ] Push the walkthrough URL update
-- [ ] Submit the repository, live URL, and walkthrough URL
+- [ ] Submit private source access, the live URL, and the walkthrough URL
 
 ## Manual handoff steps
 
@@ -146,6 +146,6 @@ The primary assessment workflow uses Alice as owner and Bob as collaborator.
 4. Replace the pending text in `walkthrough-url.txt` with the final URL.
 5. Update this file's checklist, commit, and push the URL change.
 6. Submit:
-   - Repository: `https://github.com/EzeibekweEmma/ajaia-docs`
+   - Source: private reviewer access or an approved private archive
    - Application: `https://ajaia-docs-seven-roan.vercel.app`
    - Walkthrough: the URL added to `walkthrough-url.txt`

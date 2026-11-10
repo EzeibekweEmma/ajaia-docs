@@ -2,8 +2,6 @@
 
 Ajaia Docs is a lightweight collaborative document editor built for the Ajaia AI-Native Full Stack Developer Assessment. It provides credentials-based authentication, rich-text editing, reliable autosave, file import, document previews, and owner-controlled sharing without the complexity of real-time multiplayer infrastructure.
 
-Source repository: [github.com/EzeibekweEmma/ajaia-docs](https://github.com/EzeibekweEmma/ajaia-docs)
-
 Live URL: [ajaia-docs-seven-roan.vercel.app](https://ajaia-docs-seven-roan.vercel.app)
 
 > Deployment status, verified 10 November 2026: the login page and Alice authentication both return `200`, and the expected production security headers are active. The complete Alice/Bob workflow passed locally against the production build and PostgreSQL. Push the final documentation commit, complete the browser walkthrough on the live URL, and add the recording link before submission.
@@ -78,10 +76,9 @@ The repository ignores `.env*`, `.vercel`, private keys, generated Prisma output
 
 ## Local setup
 
-1. Clone and enter the repository.
+1. Obtain authorized access to the private source or extract the provided source archive, then enter the project directory.
 
    ```bash
-   git clone https://github.com/EzeibekweEmma/ajaia-docs.git
    cd ajaia-docs
    ```
 
@@ -201,7 +198,7 @@ Migrations are deliberately not run inside `npm run build`; multiple concurrent 
 
 ### 3. Configure Vercel
 
-1. Import `https://github.com/EzeibekweEmma/ajaia-docs` into Vercel.
+1. Connect the authorized private source project to Vercel, or deploy it through the Vercel CLI.
 2. Keep the framework preset as Next.js.
 3. Use `npm install` and `npm run build`; the defaults normally detect both.
 4. Add these Production environment variables:
