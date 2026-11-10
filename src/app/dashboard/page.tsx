@@ -1,6 +1,14 @@
-import { FileText, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 
-export default function DashboardPage() {
+import { CreateDocumentButton } from "@/components/documents/create-document-button";
+import { DocumentSection } from "@/components/documents/document-section";
+import { requireUser } from "@/lib/auth/current-user";
+import { listAccessibleDocuments } from "@/lib/documents/service";
+
+export default async function DashboardPage() {
+  const user = await requireUser();
+  const documents = await listAccessibleDocuments(user.id);
+
   return (
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -12,30 +20,37 @@ export default function DashboardPage() {
             Documents
           </h1>
           <p className="mt-2 text-slate-600">
-            Your document library will appear here in the next implementation phase.
+            Create a document or continue where your team left off.
           </p>
         </div>
-        <div className="flex gap-3" aria-label="Document actions coming soon">
-          <button className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-500" disabled>
+        <div className="flex items-start gap-3" aria-label="Document actions">
+          <button
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-400"
+            disabled
+            title="Text import arrives in Phase 5"
+          >
             <Upload aria-hidden="true" className="size-4" />
             Import
           </button>
-          <button className="inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white opacity-60" disabled>
-            <FileText aria-hidden="true" className="size-4" />
-            New document
-          </button>
+          <CreateDocumentButton />
         </div>
       </div>
 
-      <section className="mt-10 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600">
-          <FileText aria-hidden="true" className="size-6" />
-        </span>
-        <h2 className="mt-4 font-semibold text-slate-900">Authentication is ready</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-          This protected page confirms your signed session. Document creation and lists arrive in Phase 2.
-        </p>
-      </section>
+      <DocumentSection
+        description="Documents you created and control."
+        documents={documents.owned}
+        emptyDescription="Create your first document to start writing."
+        emptyTitle="No documents yet"
+        title="Owned by me"
+      />
+
+      <DocumentSection
+        description="Documents other people have invited you to edit."
+        documents={documents.shared}
+        emptyDescription="Documents shared with you will appear here."
+        emptyTitle="Nothing shared yet"
+        title="Shared with me"
+      />
     </main>
   );
 }

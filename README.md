@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor built for the Ajaia AI-Native Full Stack Developer Assessment.
 
-The application is under active implementation. Authentication and the PostgreSQL data foundation are complete; document workflows follow in the next phases. Full architecture, testing, deployment, and submission documentation will be added during the delivery phase.
+The application is under active implementation. Authentication, the PostgreSQL data foundation, and the document dashboard/backend are complete; rich-text editing follows in the next phase. Full architecture, testing, deployment, and submission documentation will be added during the delivery phase.
 
 ## Local foundation
 
