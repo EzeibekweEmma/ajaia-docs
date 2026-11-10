@@ -1,28 +1,17 @@
-import { Clock3, FileText, UserRound } from "lucide-react";
-import Link from "next/link";
+import { FileText } from "lucide-react";
 
-type DocumentCard = {
-  id: string;
-  title: string;
-  updatedAt: Date;
-  owner: {
-    name: string;
-  };
-  access: "owner" | "editor" | "viewer";
-};
+import {
+  DocumentCard,
+  type DashboardDocument,
+} from "@/components/documents/document-card";
 
 type DocumentSectionProps = {
   title: string;
   description: string;
-  documents: DocumentCard[];
+  documents: DashboardDocument[];
   emptyTitle: string;
   emptyDescription: string;
 };
-
-const dateFormatter = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export function DocumentSection({
   title,
@@ -54,37 +43,9 @@ export function DocumentSection({
           </p>
         </div>
       ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {documents.map((document) => (
-            <Link
-              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lg hover:shadow-slate-200/70 focus:outline-none focus:ring-4 focus:ring-indigo-100"
-              href={`/documents/${document.id}`}
-              key={document.id}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600 transition group-hover:bg-indigo-100">
-                  <FileText aria-hidden="true" className="size-5" />
-                </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold capitalize text-slate-600">
-                  {document.access}
-                </span>
-              </div>
-              <h3 className="mt-5 truncate font-semibold text-slate-950">
-                {document.title}
-              </h3>
-              <div className="mt-4 space-y-2 text-xs text-slate-500">
-                <p className="flex items-center gap-2">
-                  <Clock3 aria-hidden="true" className="size-3.5" />
-                  Updated {dateFormatter.format(document.updatedAt)}
-                </p>
-                {document.access !== "owner" ? (
-                  <p className="flex items-center gap-2">
-                    <UserRound aria-hidden="true" className="size-3.5" />
-                    Owned by {document.owner.name}
-                  </p>
-                ) : null}
-              </div>
-            </Link>
+            <DocumentCard document={document} key={document.id} />
           ))}
         </div>
       )}

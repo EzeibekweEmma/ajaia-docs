@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     document: {
+      delete: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
     },
@@ -11,7 +12,10 @@ const { prismaMock } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db/prisma", () => ({ prisma: prismaMock }));
 
-import { updateAccessibleDocument } from "@/lib/documents/service";
+import {
+  deleteOwnedDocument,
+  updateAccessibleDocument,
+} from "@/lib/documents/service";
 import { getDocumentPermission } from "@/lib/permissions/documents";
 
 describe("document access roles", () => {
@@ -58,5 +62,26 @@ describe("document access roles", () => {
       }),
     ).resolves.toEqual({ status: "forbidden" });
     expect(prismaMock.document.update).not.toHaveBeenCalled();
+  });
+
+  it("allows only the owner to delete a document", async () => {
+    prismaMock.document.findUnique
+      .mockResolvedValueOnce({
+        ownerId: "alice",
+        shares: [{ role: "editor" }],
+      })
+      .mockResolvedValueOnce({ ownerId: "alice", shares: [] });
+
+    await expect(deleteOwnedDocument("document-1", "bob")).resolves.toEqual({
+      status: "forbidden",
+    });
+    expect(prismaMock.document.delete).not.toHaveBeenCalled();
+
+    await expect(
+      deleteOwnedDocument("document-1", "alice"),
+    ).resolves.toEqual({ status: "deleted" });
+    expect(prismaMock.document.delete).toHaveBeenCalledWith({
+      where: { id: "document-1" },
+    });
   });
 });

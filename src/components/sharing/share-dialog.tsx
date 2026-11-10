@@ -31,6 +31,7 @@ type ShareRole = "viewer" | "editor";
 
 type ShareDialogProps = {
   documentId: string;
+  triggerVariant?: "primary" | "menu";
 };
 
 async function getResponseMessage(response: Response, fallback: string) {
@@ -48,7 +49,10 @@ async function getResponseMessage(response: Response, fallback: string) {
   return fallback;
 }
 
-export function ShareDialog({ documentId }: ShareDialogProps) {
+export function ShareDialog({
+  documentId,
+  triggerVariant = "primary",
+}: ShareDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -263,12 +267,19 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
   return (
     <>
       <button
-        className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+        className={
+          triggerVariant === "menu"
+            ? "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-slate-950 focus:bg-slate-50 focus:outline-none"
+            : "inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+        }
         onClick={() => setIsOpen(true)}
+        role={triggerVariant === "menu" ? "menuitem" : undefined}
         type="button"
       >
         <Share2 aria-hidden="true" className="size-4" />
-        <span className="hidden sm:inline">Share</span>
+        <span className={triggerVariant === "menu" ? "inline" : "hidden sm:inline"}>
+          Share
+        </span>
       </button>
 
       {isOpen &&

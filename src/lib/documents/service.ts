@@ -10,6 +10,7 @@ import type { DocumentUpdateInput } from "@/lib/validation/documents";
 const documentCardSelect = {
   id: true,
   title: true,
+  content: true,
   createdAt: true,
   updatedAt: true,
   owner: {
@@ -142,4 +143,19 @@ export async function updateAccessibleDocument(
   });
 
   return { status: "ok", document: { ...document, access: permission } } as const;
+}
+
+export async function deleteOwnedDocument(documentId: string, userId: string) {
+  const permission = await getDocumentPermission(documentId, userId);
+
+  if (!permission) {
+    return { status: "not_found" } as const;
+  }
+
+  if (permission !== "owner") {
+    return { status: "forbidden" } as const;
+  }
+
+  await prisma.document.delete({ where: { id: documentId } });
+  return { status: "deleted" } as const;
 }
