@@ -1,7 +1,6 @@
-import { Upload } from "lucide-react";
-
 import { CreateDocumentButton } from "@/components/documents/create-document-button";
 import { DocumentSection } from "@/components/documents/document-section";
+import { ImportDocumentButton } from "@/components/documents/import-document-button";
 import { requireUser } from "@/lib/auth/current-user";
 import { listAccessibleDocuments } from "@/lib/documents/service";
 
@@ -24,14 +23,7 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="flex items-start gap-3" aria-label="Document actions">
-          <button
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-400"
-            disabled
-            title="Text import arrives in Phase 5"
-          >
-            <Upload aria-hidden="true" className="size-4" />
-            Import
-          </button>
+          <ImportDocumentButton />
           <CreateDocumentButton />
         </div>
       </div>
@@ -45,7 +37,7 @@ export default async function DashboardPage() {
       />
 
       <DocumentSection
-        description="Documents other people have invited you to edit."
+        description="Documents other people have invited you to view or edit."
         documents={documents.shared}
         emptyDescription="Documents shared with you will appear here."
         emptyTitle="Nothing shared yet"

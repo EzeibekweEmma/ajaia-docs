@@ -84,6 +84,21 @@ export async function createBlankDocument(userId: string) {
   });
 }
 
+export async function createImportedDocument(
+  userId: string,
+  title: string,
+  content: NonNullable<DocumentUpdateInput["content"]>,
+) {
+  return prisma.document.create({
+    data: {
+      title,
+      content: content as Prisma.InputJsonObject,
+      ownerId: userId,
+    },
+    select: documentDetailSelect,
+  });
+}
+
 export async function getAccessibleDocument(documentId: string, userId: string) {
   const [document, permission] = await Promise.all([
     prisma.document.findFirst({
