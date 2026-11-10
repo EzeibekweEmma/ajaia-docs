@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 
 type ShareableUser = {
   id: string;
@@ -63,6 +64,7 @@ export function ShareDialog({
   documentTitle = "document",
   triggerVariant = "primary",
 }: ShareDialogProps) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -75,6 +77,10 @@ export function ShareDialog({
   const [selectedRole, setSelectedRole] = useState<ShareRole>("editor");
   const [roleMenuId, setRoleMenuId] = useState<string | null>(null);
   const [managingShareId, setManagingShareId] = useState<string | null>(null);
+  const [transferCandidate, setTransferCandidate] =
+    useState<Collaborator | null>(null);
+  const [isTransferring, setIsTransferring] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -116,6 +122,8 @@ export function ShareDialog({
       setSelectedUserId("");
       setSelectedRole("editor");
       setRoleMenuId(null);
+      setTransferCandidate(null);
+      setTransferError(null);
 
       try {
         const [usersResponse, collaboratorsResponse, sessionResponse] =
@@ -166,22 +174,36 @@ export function ShareDialog({
 
     void loadSharingData();
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     return () => {
       controller.abort();
-      document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
     };
   }, [documentId, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || isTransferring) {
+        return;
+      }
+
+      if (transferCandidate) {
+        setTransferCandidate(null);
+        setTransferError(null);
+      } else {
+        setIsOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isTransferring, transferCandidate]);
 
   useEffect(() => {
     if (!roleMenuId) {
@@ -315,6 +337,41 @@ export function ShareDialog({
       );
     } finally {
       setManagingShareId(null);
+    }
+  }
+
+  async function handleTransferOwnership() {
+    if (!transferCandidate || isTransferring) {
+      return;
+    }
+
+    setIsTransferring(true);
+    setTransferError(null);
+
+    try {
+      const response = await fetch(`/api/documents/${documentId}/ownership`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shareId: transferCandidate.id }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getResponseMessage(response, "Could not transfer ownership."),
+        );
+      }
+
+      setTransferCandidate(null);
+      setIsOpen(false);
+      router.refresh();
+    } catch (transferOwnershipError) {
+      setTransferError(
+        transferOwnershipError instanceof Error
+          ? transferOwnershipError.message
+          : "Could not transfer ownership.",
+      );
+    } finally {
+      setIsTransferring(false);
     }
   }
 
@@ -640,17 +697,18 @@ export function ShareDialog({
                                 </button>
                                 <div className="my-2 border-t border-slate-200" />
                                 <button
-                                  aria-disabled="true"
-                                  className="flex w-full cursor-not-allowed items-center gap-3 px-4 py-2.5 text-left text-slate-400"
-                                  disabled
+                                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-slate-700 hover:bg-slate-50"
+                                  onClick={() => {
+                                    setRoleMenuId(null);
+                                    setTransferError(null);
+                                    setTransferCandidate(collaborator);
+                                  }}
                                   role="menuitem"
-                                  title="Transfer ownership is not implemented yet"
                                   type="button"
                                 >
                                   <Crown aria-hidden="true" className="size-4" />
                                   <span className="text-sm font-medium">
                                     Transfer ownership
-                                    <span className="ml-2 text-xs">Coming soon</span>
                                   </span>
                                 </button>
                                 <button
@@ -679,6 +737,78 @@ export function ShareDialog({
                   type="button"
                 >
                   Done
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {transferCandidate &&
+        createPortal(
+          <div
+            aria-labelledby="transfer-ownership-title"
+            aria-modal="true"
+            className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !isTransferring) {
+                setTransferCandidate(null);
+                setTransferError(null);
+              }
+            }}
+            role="dialog"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-7">
+              <div className="mb-4 grid size-11 place-items-center rounded-full bg-amber-100 text-amber-700">
+                <Crown aria-hidden="true" className="size-5" />
+              </div>
+              <h2
+                className="text-xl font-semibold text-slate-950"
+                id="transfer-ownership-title"
+              >
+                Transfer ownership?
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                {transferCandidate.user.name} will become the owner of “
+                {documentTitle}”. You will become an editor and can continue to
+                open and edit the document, but only the new owner can manage
+                access.
+              </p>
+
+              {transferError && (
+                <p
+                  className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  role="alert"
+                >
+                  {transferError}
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  className="h-10 rounded-lg px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                  disabled={isTransferring}
+                  onClick={() => {
+                    setTransferCandidate(null);
+                    setTransferError(null);
+                  }}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  disabled={isTransferring}
+                  onClick={() => void handleTransferOwnership()}
+                  type="button"
+                >
+                  {isTransferring && (
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="size-4 animate-spin"
+                    />
+                  )}
+                  {isTransferring ? "Transferring…" : "Transfer ownership"}
                 </button>
               </div>
             </div>

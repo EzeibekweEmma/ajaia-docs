@@ -185,3 +185,66 @@ export async function revokeDocumentAccess(
   await prisma.documentShare.delete({ where: { id: existingShare.id } });
   return { status: "removed" } as const;
 }
+
+export async function transferDocumentOwnership(
+  documentId: string,
+  requestingUserId: string,
+  targetShareId: string,
+) {
+  const access = await getSharingAccess(documentId, requestingUserId);
+
+  if (access !== "owner") {
+    return { status: access } as const;
+  }
+
+  return prisma.$transaction(async (transaction) => {
+    const targetShare = await transaction.documentShare.findFirst({
+      where: { id: targetShareId, documentId },
+      select: {
+        id: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!targetShare) {
+      return { status: "collaborator_not_found" } as const;
+    }
+
+    // Updating conditionally keeps a concurrent transfer from succeeding twice.
+    const updatedDocument = await transaction.document.updateMany({
+      where: { id: documentId, ownerId: requestingUserId },
+      data: { ownerId: targetShare.user.id },
+    });
+
+    if (updatedDocument.count !== 1) {
+      return { status: "ownership_changed" } as const;
+    }
+
+    await transaction.documentShare.delete({ where: { id: targetShare.id } });
+    await transaction.documentShare.upsert({
+      where: {
+        documentId_userId: {
+          documentId,
+          userId: requestingUserId,
+        },
+      },
+      create: {
+        documentId,
+        userId: requestingUserId,
+        role: "editor",
+      },
+      update: { role: "editor" },
+    });
+
+    return {
+      status: "transferred",
+      newOwner: targetShare.user,
+    } as const;
+  });
+}

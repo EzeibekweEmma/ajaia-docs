@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentCard } from "@/components/documents/document-card";
 import { ShareDialog } from "@/components/sharing/share-dialog";
 
+const { routerRefresh } = vi.hoisted(() => ({ routerRefresh: vi.fn() }));
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: routerRefresh }),
 }));
 
 function jsonResponse(body: unknown, status = 200) {
@@ -20,6 +22,7 @@ describe("ShareDialog", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    routerRefresh.mockClear();
   });
 
   it("searches registered users and exposes only viewer/editor roles", async () => {
@@ -64,6 +67,12 @@ describe("ShareDialog", () => {
           ],
         });
       }
+      if (
+        url === "/api/documents/document-1/ownership" &&
+        init?.method === "POST"
+      ) {
+        return jsonResponse({ newOwner: bob });
+      }
       throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -105,10 +114,30 @@ describe("ShareDialog", () => {
     });
 
     await user.click(within(dialog).getByRole("button", { name: "viewer" }));
-    expect(
-      within(dialog).getByRole("menuitem", { name: /Transfer ownership/ }),
-    ).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole("menuitem", { name: "Transfer ownership" }),
+    );
     expect(within(dialog).queryByText(/Commenter/i)).not.toBeInTheDocument();
+
+    const confirmation = await screen.findByRole("dialog", {
+      name: "Transfer ownership?",
+    });
+    expect(
+      within(confirmation).getByText(/You will become an editor/i),
+    ).toBeInTheDocument();
+    await user.click(
+      within(confirmation).getByRole("button", { name: "Transfer ownership" }),
+    );
+
+    const transferCall = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input) === "/api/documents/document-1/ownership" &&
+        init?.method === "POST",
+    );
+    expect(JSON.parse(String(transferCall?.[1]?.body))).toEqual({
+      shareId: "share-bob",
+    });
+    expect(routerRefresh).toHaveBeenCalledOnce();
   });
 
   it("opens the same sharing UI from a dashboard card menu", async () => {

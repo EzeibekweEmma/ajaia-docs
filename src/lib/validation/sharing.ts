@@ -15,4 +15,10 @@ export const updateShareSchema = z
   })
   .strict();
 
+export const transferOwnershipSchema = z
+  .object({
+    shareId: z.string().trim().min(1).max(64),
+  })
+  .strict();
+
 export type ShareRole = z.infer<typeof shareRoleSchema>;

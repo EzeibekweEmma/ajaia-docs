@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
+    $transaction: vi.fn(),
     document: {
       findUnique: vi.fn(),
+      updateMany: vi.fn(),
     },
     documentShare: {
       create: vi.fn(),
@@ -11,6 +13,7 @@ const { prismaMock } = vi.hoisted(() => ({
       findFirst: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      upsert: vi.fn(),
       update: vi.fn(),
     },
     user: {
@@ -26,12 +29,17 @@ import {
   grantDocumentAccess,
   listDocumentCollaborators,
   revokeDocumentAccess,
+  transferDocumentOwnership,
   updateDocumentAccess,
 } from "@/lib/sharing/service";
 
 describe("sharing service permissions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.$transaction.mockImplementation(
+      async (callback: (transaction: typeof prismaMock) => Promise<unknown>) =>
+        callback(prismaMock),
+    );
   });
 
   it("allows an owner to grant editor access", async () => {
@@ -144,5 +152,57 @@ describe("sharing service permissions", () => {
     expect(prismaMock.documentShare.delete).toHaveBeenCalledWith({
       where: { id: "share-1" },
     });
+  });
+
+  it("atomically transfers ownership and keeps the previous owner as an editor", async () => {
+    prismaMock.document.findUnique.mockResolvedValue({
+      ownerId: "alice",
+      shares: [],
+    });
+    prismaMock.documentShare.findFirst.mockResolvedValue({
+      id: "share-1",
+      user: { id: "bob", name: "Bob", email: "bob@ajaia.dev" },
+    });
+    prismaMock.document.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.documentShare.delete.mockResolvedValue({ id: "share-1" });
+    prismaMock.documentShare.upsert.mockResolvedValue({ id: "share-alice" });
+
+    await expect(
+      transferDocumentOwnership("document-1", "alice", "share-1"),
+    ).resolves.toEqual({
+      status: "transferred",
+      newOwner: { id: "bob", name: "Bob", email: "bob@ajaia.dev" },
+    });
+
+    expect(prismaMock.document.updateMany).toHaveBeenCalledWith({
+      where: { id: "document-1", ownerId: "alice" },
+      data: { ownerId: "bob" },
+    });
+    expect(prismaMock.documentShare.delete).toHaveBeenCalledWith({
+      where: { id: "share-1" },
+    });
+    expect(prismaMock.documentShare.upsert).toHaveBeenCalledWith({
+      where: {
+        documentId_userId: { documentId: "document-1", userId: "alice" },
+      },
+      create: {
+        documentId: "document-1",
+        userId: "alice",
+        role: "editor",
+      },
+      update: { role: "editor" },
+    });
+  });
+
+  it("prevents a collaborator from transferring ownership", async () => {
+    prismaMock.document.findUnique.mockResolvedValue({
+      ownerId: "alice",
+      shares: [{ role: "editor" }],
+    });
+
+    await expect(
+      transferDocumentOwnership("document-1", "bob", "share-1"),
+    ).resolves.toEqual({ status: "editor" });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 });
