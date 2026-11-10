@@ -2,15 +2,42 @@
 
 A lightweight collaborative document editor built for the Ajaia AI-Native Full Stack Developer Assessment.
 
-The application is under active implementation. Complete setup, architecture, testing, deployment, and demo-account documentation will be added during the delivery phase.
+The application is under active implementation. Authentication and the PostgreSQL data foundation are complete; document workflows follow in the next phases. Full architecture, testing, deployment, and submission documentation will be added during the delivery phase.
 
-## Foundation commands
+## Local foundation
+
+Prerequisites: Node.js 22+, npm, and PostgreSQL.
 
 ```bash
 npm install
+cp .env.example .env
+npm run db:migrate:deploy
+npm run db:seed
 npm run dev
+```
+
+Generate a strong local `SESSION_SECRET` before starting the application:
+
+```bash
+openssl rand -base64 32
+```
+
+## Demo accounts
+
+| User | Email | Password |
+| --- | --- | --- |
+| Alice | `alice@ajaia.dev` | `alice12345` |
+| Bob | `bob@ajaia.dev` | `bob12345` |
+
+The seed is idempotent and stores only bcrypt password hashes. Demo credentials are also shown on the login screen.
+
+## Verification commands
+
+```bash
 npm run lint
+npm run typecheck
+npm run test
 npm run build
 ```
 
-Copy `.env.example` to `.env` before database-backed features are introduced.
+Automated application tests are introduced in the dedicated quality phase.
