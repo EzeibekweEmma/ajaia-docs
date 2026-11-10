@@ -44,6 +44,7 @@ select {
 
 .tiptap {
   min-height: 58vh;
+  overflow-wrap: anywhere;
   color: #1e293b;
   font-size: 1rem;
   line-height: 1.75;

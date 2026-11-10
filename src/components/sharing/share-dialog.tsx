@@ -85,6 +85,7 @@ export function ShareDialog({
   const [success, setSuccess] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const roleMenuRef = useRef<HTMLDivElement>(null);
+  const transferConfirmButtonRef = useRef<HTMLButtonElement>(null);
 
   const sharedUserIds = useMemo(
     () => new Set(collaborators.map((collaborator) => collaborator.user.id)),
@@ -204,6 +205,12 @@ export function ShareDialog({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, isTransferring, transferCandidate]);
+
+  useEffect(() => {
+    if (transferCandidate) {
+      requestAnimationFrame(() => transferConfirmButtonRef.current?.focus());
+    }
+  }, [transferCandidate]);
 
   useEffect(() => {
     if (!roleMenuId) {
@@ -396,6 +403,7 @@ export function ShareDialog({
       {isOpen &&
         createPortal(
           <div
+            aria-busy={isLoading}
             aria-labelledby="share-dialog-title"
             aria-modal="true"
             className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
@@ -406,7 +414,7 @@ export function ShareDialog({
             }}
             role="dialog"
           >
-            <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
               <div className="flex items-center justify-between gap-4 px-5 pb-3 pt-5 sm:px-7 sm:pt-6">
                 <h2
                   className="min-w-0 truncate text-xl font-semibold text-slate-950 sm:text-2xl"
@@ -427,7 +435,10 @@ export function ShareDialog({
 
               <div className="space-y-5 px-5 pb-5 sm:px-7">
                 {isLoading ? (
-                  <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-slate-500">
+                  <div
+                    className="flex min-h-64 items-center justify-center gap-2 text-sm text-slate-500"
+                    role="status"
+                  >
                     <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
                     Loading sharing details…
                   </div>
@@ -797,9 +808,11 @@ export function ShareDialog({
                   Cancel
                 </button>
                 <button
+                  aria-busy={isTransferring}
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                   disabled={isTransferring}
                   onClick={() => void handleTransferOwnership()}
+                  ref={transferConfirmButtonRef}
                   type="button"
                 >
                   {isTransferring && (

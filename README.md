@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor built for the Ajaia AI-Native Full Stack Developer Assessment.
 
-The application is under active implementation. Authentication, the PostgreSQL data foundation, document previews and dashboard actions, rich-text editing with reliable autosave, owner-controlled Viewer/Editor sharing, and `.txt`, `.md`, and `.docx` imports are complete. Owners can rename, share, delete, change roles, or remove access. Full architecture, deployment, and submission documentation will be added during the delivery phase.
+The application is under active implementation. Authentication, the PostgreSQL data foundation, document previews and dashboard actions, rich-text editing with reliable autosave, owner-controlled Viewer/Editor sharing, and `.txt`, `.md`, and `.docx` imports are complete. Owners can rename, share, delete, change roles, remove access, or transfer ownership. Full architecture, deployment, and submission documentation will be added during the delivery phase.
 
 ## Local foundation
 
@@ -45,4 +45,4 @@ npm run test
 npm run build
 ```
 
-Focused autosave, sharing-permission, and file-import tests are included. Broader authorization, validation, and route coverage is added in the dedicated quality phase.
+The Vitest suite covers autosave ordering and retry behavior, document and sharing permissions, route authentication and validation responses, public response boundaries, import rejection, and sharing UI workflows.

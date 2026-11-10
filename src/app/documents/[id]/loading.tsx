@@ -1,6 +1,13 @@
 export default function DocumentLoading() {
   return (
-    <div className="min-h-screen animate-pulse bg-slate-100">
+    <div
+      aria-busy="true"
+      aria-label="Loading document editor"
+      className="min-h-screen animate-pulse bg-slate-100"
+    >
+      <p className="sr-only" role="status">
+        Loading document editor…
+      </p>
       <div className="h-16 border-b border-slate-200 bg-white" />
       <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="min-h-[65vh] rounded-2xl border border-slate-200 bg-white p-14">

@@ -28,6 +28,7 @@ vi.mock("@/lib/db/prisma", () => ({ prisma: prismaMock }));
 import {
   grantDocumentAccess,
   listDocumentCollaborators,
+  listShareableUsers,
   revokeDocumentAccess,
   transferDocumentOwnership,
   updateDocumentAccess,
@@ -72,6 +73,21 @@ describe("sharing service permissions", () => {
         data: { documentId: "document-1", userId: "bob", role: "editor" },
       }),
     );
+  });
+
+  it("lists only public fields for other registered users", async () => {
+    prismaMock.user.findMany.mockResolvedValue([
+      { id: "bob", name: "Bob", email: "bob@ajaia.dev" },
+    ]);
+
+    await expect(listShareableUsers("alice")).resolves.toEqual([
+      { id: "bob", name: "Bob", email: "bob@ajaia.dev" },
+    ]);
+    expect(prismaMock.user.findMany).toHaveBeenCalledWith({
+      where: { id: { not: "alice" } },
+      orderBy: [{ name: "asc" }, { email: "asc" }],
+      select: { id: true, name: true, email: true },
+    });
   });
 
   it("rejects self-sharing and an existing grant", async () => {

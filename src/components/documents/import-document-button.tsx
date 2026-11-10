@@ -85,6 +85,8 @@ export function ImportDocumentButton() {
         type="file"
       />
       <button
+        aria-busy={isImporting}
+        aria-describedby="import-document-feedback"
         className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:opacity-60"
         disabled={isImporting}
         onClick={() => inputRef.current?.click()}
@@ -103,6 +105,7 @@ export function ImportDocumentButton() {
         className={`min-h-5 max-w-64 text-right text-xs font-medium ${
           error ? "text-rose-600" : "text-slate-500"
         }`}
+        id="import-document-feedback"
       >
         {error ?? "TXT, MD, DOCX · 1 MB max"}
       </p>

@@ -39,6 +39,8 @@ export function CreateDocumentButton() {
   return (
     <div className="flex flex-col items-end gap-2">
       <button
+        aria-busy={isCreating}
+        aria-describedby="create-document-feedback"
         className="inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-200 disabled:cursor-not-allowed disabled:opacity-60"
         disabled={isCreating}
         onClick={createDocument}
@@ -51,7 +53,11 @@ export function CreateDocumentButton() {
         )}
         {isCreating ? "Creating…" : "New document"}
       </button>
-      <p aria-live="polite" className="min-h-5 text-sm font-medium text-rose-600">
+      <p
+        aria-live="polite"
+        className="min-h-5 text-sm font-medium text-rose-600"
+        id="create-document-feedback"
+      >
         {error}
       </p>
     </div>

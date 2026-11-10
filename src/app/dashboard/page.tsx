@@ -22,7 +22,10 @@ export default async function DashboardPage() {
             Create a document or continue where your team left off.
           </p>
         </div>
-        <div className="flex items-start gap-3" aria-label="Document actions">
+        <div
+          aria-label="Document actions"
+          className="flex w-full flex-wrap items-start gap-3 sm:w-auto"
+        >
           <ImportDocumentButton />
           <CreateDocumentButton />
         </div>

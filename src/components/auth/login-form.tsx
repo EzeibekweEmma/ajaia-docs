@@ -69,7 +69,7 @@ export function LoginForm() {
           Sign in to your workspace
         </h1>
         <p className="mt-3 leading-7 text-slate-600">
-          Use either demo account to review ownership and collaboration flows.
+          Use a demo account to review ownership and collaboration flows.
         </p>
       </div>
 
@@ -138,6 +138,7 @@ export function LoginForm() {
         <div className="grid gap-3 sm:grid-cols-2">
           {DEMO_USERS.map((user, index) => (
             <button
+              aria-pressed={email === user.email && password === user.password}
               className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus:ring-4 focus:ring-indigo-100"
               key={user.email}
               onClick={() => selectDemoAccount(index)}
