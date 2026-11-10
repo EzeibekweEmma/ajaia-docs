@@ -1,8 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import type { ShareRole } from "@/lib/validation/sharing";
 
 const collaboratorSelect = {
   id: true,
+  role: true,
   createdAt: true,
   user: {
     select: {
@@ -13,7 +15,7 @@ const collaboratorSelect = {
   },
 } satisfies Prisma.DocumentShareSelect;
 
-type SharingAccess = "owner" | "editor" | "not_found";
+type SharingAccess = "owner" | ShareRole | "not_found";
 
 async function getSharingAccess(documentId: string, userId: string) {
   const document = await prisma.document.findUnique({
@@ -22,7 +24,7 @@ async function getSharingAccess(documentId: string, userId: string) {
       ownerId: true,
       shares: {
         where: { userId },
-        select: { id: true },
+        select: { role: true },
         take: 1,
       },
     },
@@ -36,9 +38,7 @@ async function getSharingAccess(documentId: string, userId: string) {
     return "owner" satisfies SharingAccess;
   }
 
-  return document.shares.length > 0
-    ? ("editor" satisfies SharingAccess)
-    : ("not_found" satisfies SharingAccess);
+  return document.shares[0]?.role ?? ("not_found" satisfies SharingAccess);
 }
 
 export async function listShareableUsers(currentUserId: string) {
@@ -76,6 +76,7 @@ export async function grantDocumentAccess(
   documentId: string,
   requestingUserId: string,
   targetUserId: string,
+  role: ShareRole,
 ) {
   const access = await getSharingAccess(documentId, requestingUserId);
 
@@ -115,6 +116,7 @@ export async function grantDocumentAccess(
       data: {
         documentId,
         userId: targetUserId,
+        role,
       },
       select: collaboratorSelect,
     });
@@ -128,4 +130,58 @@ export async function grantDocumentAccess(
 
     throw error;
   }
+}
+
+export async function updateDocumentAccess(
+  documentId: string,
+  requestingUserId: string,
+  shareId: string,
+  role: ShareRole,
+) {
+  const access = await getSharingAccess(documentId, requestingUserId);
+
+  if (access !== "owner") {
+    return { status: access } as const;
+  }
+
+  const existingShare = await prisma.documentShare.findFirst({
+    where: { id: shareId, documentId },
+    select: { id: true },
+  });
+
+  if (!existingShare) {
+    return { status: "collaborator_not_found" } as const;
+  }
+
+  const collaborator = await prisma.documentShare.update({
+    where: { id: existingShare.id },
+    data: { role },
+    select: collaboratorSelect,
+  });
+
+  return { status: "updated", collaborator } as const;
+}
+
+export async function revokeDocumentAccess(
+  documentId: string,
+  requestingUserId: string,
+  shareId: string,
+) {
+  const access = await getSharingAccess(documentId, requestingUserId);
+
+  if (access !== "owner") {
+    return { status: access } as const;
+  }
+
+  const existingShare = await prisma.documentShare.findFirst({
+    where: { id: shareId, documentId },
+    select: { id: true },
+  });
+
+  if (!existingShare) {
+    return { status: "collaborator_not_found" } as const;
+  }
+
+  await prisma.documentShare.delete({ where: { id: existingShare.id } });
+  return { status: "removed" } as const;
 }

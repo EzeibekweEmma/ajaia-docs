@@ -35,14 +35,22 @@ model Document {
 }
 
 model DocumentShare {
-  id         String   @id @default(cuid())
-  documentId String   @map("document_id")
-  userId     String   @map("user_id")
-  createdAt  DateTime @default(now()) @map("created_at")
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String            @id @default(cuid())
+  documentId String            @map("document_id")
+  userId     String            @map("user_id")
+  role       DocumentShareRole @default(editor)
+  createdAt  DateTime          @default(now()) @map("created_at")
+  document   Document          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([documentId, userId])
   @@index([userId])
   @@map("document_shares")
+}
+
+enum DocumentShareRole {
+  viewer @map("VIEWER")
+  editor @map("EDITOR")
+
+  @@map("document_share_role")
 }

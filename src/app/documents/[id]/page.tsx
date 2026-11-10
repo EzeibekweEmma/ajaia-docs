@@ -38,7 +38,13 @@ export default async function DocumentPage({ params }: DocumentPageProps) {
 
   return (
     <DocumentEditor
-      access={document.ownerId === user.id ? "Owner" : "Editor"}
+      access={
+        document.access === "owner"
+          ? "Owner"
+          : document.access === "editor"
+            ? "Editor"
+            : "Viewer"
+      }
       documentId={document.id}
       initialContent={initialContent}
       initialTitle={document.title}

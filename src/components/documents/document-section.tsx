@@ -8,7 +8,7 @@ type DocumentCard = {
   owner: {
     name: string;
   };
-  access: "owner" | "editor";
+  access: "owner" | "editor" | "viewer";
 };
 
 type DocumentSectionProps = {
@@ -77,7 +77,7 @@ export function DocumentSection({
                   <Clock3 aria-hidden="true" className="size-3.5" />
                   Updated {dateFormatter.format(document.updatedAt)}
                 </p>
-                {document.access === "editor" ? (
+                {document.access !== "owner" ? (
                   <p className="flex items-center gap-2">
                     <UserRound aria-hidden="true" className="size-3.5" />
                     Owned by {document.owner.name}

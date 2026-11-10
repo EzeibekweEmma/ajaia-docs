@@ -28,7 +28,7 @@ export async function getDocumentPermission(
       ownerId: true,
       shares: {
         where: { userId },
-        select: { id: true },
+        select: { role: true },
         take: 1,
       },
     },
@@ -42,5 +42,5 @@ export async function getDocumentPermission(
     return "owner" as const;
   }
 
-  return document.shares.length > 0 ? ("editor" as const) : null;
+  return document.shares[0]?.role ?? null;
 }

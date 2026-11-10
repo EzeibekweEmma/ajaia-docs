@@ -36,7 +36,7 @@ export async function GET(_request: Request, context: SharesRouteContext) {
     return documentNotFoundResponse();
   }
 
-  if (result.status === "editor") {
+  if (result.status === "editor" || result.status === "viewer") {
     return forbiddenResponse("Only the document owner can view collaborators.");
   }
 
@@ -65,6 +65,7 @@ export async function POST(request: Request, context: SharesRouteContext) {
     parsedId.data,
     user.id,
     parsedBody.data.userId,
+    parsedBody.data.role,
   );
 
   switch (result.status) {
@@ -74,6 +75,7 @@ export async function POST(request: Request, context: SharesRouteContext) {
         { status: 201 },
       );
     case "editor":
+    case "viewer":
       return forbiddenResponse("Only the document owner can share this document.");
     case "not_found":
       return documentNotFoundResponse();

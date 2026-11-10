@@ -3,7 +3,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { ArrowLeft, FileText, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, FileText, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
 import { EditorToolbar } from "@/components/editor/editor-toolbar";
@@ -17,7 +17,7 @@ type DocumentEditorProps = {
   initialTitle: string;
   initialContent: TiptapNode;
   ownerName: string;
-  access: "Owner" | "Editor";
+  access: "Owner" | "Editor" | "Viewer";
 };
 
 export function DocumentEditor({
@@ -27,6 +27,7 @@ export function DocumentEditor({
   ownerName,
   access,
 }: DocumentEditorProps) {
+  const canEdit = access !== "Viewer";
   const autosave = useDocumentAutosave({
     documentId,
     initialTitle,
@@ -46,6 +47,7 @@ export function DocumentEditor({
       }),
     ],
     content: initialContent as JSONContent,
+    editable: canEdit,
     immediatelyRender: false,
     editorProps: {
       attributes: {
@@ -54,7 +56,9 @@ export function DocumentEditor({
       },
     },
     onUpdate: ({ editor: currentEditor }) => {
-      autosave.changeContent(currentEditor.getJSON() as TiptapNode);
+      if (canEdit) {
+        autosave.changeContent(currentEditor.getJSON() as TiptapNode);
+      }
     },
   });
 
@@ -76,14 +80,19 @@ export function DocumentEditor({
           <div className="min-w-0 flex-1">
             <input
               aria-label="Document title"
-              className="h-9 w-full max-w-xl rounded-lg border border-transparent bg-transparent px-2 font-semibold text-slate-950 outline-none transition hover:border-slate-200 focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-100"
+              className="h-9 w-full max-w-xl rounded-lg border border-transparent bg-transparent px-2 font-semibold text-slate-950 outline-none transition read-only:cursor-default read-only:text-slate-700 hover:border-slate-200 read-only:hover:border-transparent focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-100 read-only:focus:border-transparent read-only:focus:bg-transparent read-only:focus:ring-0"
               maxLength={120}
-              onChange={(event) => autosave.changeTitle(event.target.value)}
+              onChange={(event) => {
+                if (canEdit) {
+                  autosave.changeTitle(event.target.value);
+                }
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.currentTarget.blur();
                 }
               }}
+              readOnly={!canEdit}
               value={autosave.title}
             />
             <p className="hidden truncate px-2 text-xs text-slate-500 sm:block">
@@ -92,11 +101,18 @@ export function DocumentEditor({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-            <SaveStatusIndicator
-              error={autosave.error}
-              onRetry={autosave.retry}
-              status={autosave.status}
-            />
+            {canEdit ? (
+              <SaveStatusIndicator
+                error={autosave.error}
+                onRetry={autosave.retry}
+                status={autosave.status}
+              />
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                <Eye aria-hidden="true" className="size-3.5" />
+                View only
+              </span>
+            )}
             {access === "Owner" && <ShareDialog documentId={documentId} />}
             <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 md:inline-flex">
               <ShieldCheck aria-hidden="true" className="size-3.5" />
@@ -106,8 +122,13 @@ export function DocumentEditor({
         </div>
 
         <div className="border-t border-slate-100 bg-white">
-          {editor ? (
+          {editor && canEdit ? (
             <EditorToolbar editor={editor} />
+          ) : editor ? (
+            <div className="mx-auto flex min-h-13 items-center justify-center gap-2 px-4 text-sm text-slate-500">
+              <Eye aria-hidden="true" className="size-4" />
+              You have view-only access to this document.
+            </div>
           ) : (
             <div className="mx-auto my-2 h-9 w-80 max-w-[80%] animate-pulse rounded-lg bg-slate-100" />
           )}

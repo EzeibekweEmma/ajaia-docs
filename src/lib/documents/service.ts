@@ -1,7 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/content";
 import { prisma } from "@/lib/db/prisma";
-import { accessibleDocumentWhere } from "@/lib/permissions/documents";
+import {
+  accessibleDocumentWhere,
+  getDocumentPermission,
+} from "@/lib/permissions/documents";
 import type { DocumentUpdateInput } from "@/lib/validation/documents";
 
 const documentCardSelect = {
@@ -47,7 +50,14 @@ export async function listAccessibleDocuments(userId: string) {
         shares: { some: { userId } },
       },
       orderBy: { updatedAt: "desc" },
-      select: documentCardSelect,
+      select: {
+        ...documentCardSelect,
+        shares: {
+          where: { userId },
+          select: { role: true },
+          take: 1,
+        },
+      },
     }),
   ]);
 
@@ -56,9 +66,9 @@ export async function listAccessibleDocuments(userId: string) {
       ...document,
       access: "owner" as const,
     })),
-    shared: sharedDocuments.map((document) => ({
+    shared: sharedDocuments.map(({ shares, ...document }) => ({
       ...document,
-      access: "editor" as const,
+      access: shares[0]?.role ?? ("viewer" as const),
     })),
   };
 }
@@ -75,10 +85,19 @@ export async function createBlankDocument(userId: string) {
 }
 
 export async function getAccessibleDocument(documentId: string, userId: string) {
-  return prisma.document.findFirst({
-    where: accessibleDocumentWhere(userId, documentId),
-    select: documentDetailSelect,
-  });
+  const [document, permission] = await Promise.all([
+    prisma.document.findFirst({
+      where: accessibleDocumentWhere(userId, documentId),
+      select: documentDetailSelect,
+    }),
+    getDocumentPermission(documentId, userId),
+  ]);
+
+  if (!document || !permission) {
+    return null;
+  }
+
+  return { ...document, access: permission };
 }
 
 export async function updateAccessibleDocument(
@@ -86,17 +105,18 @@ export async function updateAccessibleDocument(
   userId: string,
   input: DocumentUpdateInput,
 ) {
-  const accessibleDocument = await prisma.document.findFirst({
-    where: accessibleDocumentWhere(userId, documentId),
-    select: { id: true },
-  });
+  const permission = await getDocumentPermission(documentId, userId);
 
-  if (!accessibleDocument) {
-    return null;
+  if (!permission) {
+    return { status: "not_found" } as const;
   }
 
-  return prisma.document.update({
-    where: { id: accessibleDocument.id },
+  if (permission === "viewer") {
+    return { status: "forbidden" } as const;
+  }
+
+  const document = await prisma.document.update({
+    where: { id: documentId },
     data: {
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.content !== undefined
@@ -105,4 +125,6 @@ export async function updateAccessibleDocument(
     },
     select: documentDetailSelect,
   });
+
+  return { status: "ok", document: { ...document, access: permission } } as const;
 }

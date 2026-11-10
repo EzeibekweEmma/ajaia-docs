@@ -7,6 +7,7 @@ import {
 } from "@/lib/documents/service";
 import {
   documentNotFoundResponse,
+  forbiddenResponse,
   unauthorizedResponse,
   validationErrorResponse,
 } from "@/lib/http/api-responses";
@@ -37,10 +38,7 @@ export async function GET(_request: Request, context: DocumentRouteContext) {
   }
 
   return NextResponse.json({
-    document: {
-      ...document,
-      access: document.ownerId === user.id ? "owner" : "editor",
-    },
+    document,
   });
 }
 
@@ -62,20 +60,21 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
     return validationErrorResponse(parsedBody.error);
   }
 
-  const document = await updateAccessibleDocument(
+  const result = await updateAccessibleDocument(
     parsedId.data,
     user.id,
     parsedBody.data,
   );
 
-  if (!document) {
+  if (result.status === "not_found") {
     return documentNotFoundResponse();
   }
 
+  if (result.status === "forbidden") {
+    return forbiddenResponse("View-only access does not allow document changes.");
+  }
+
   return NextResponse.json({
-    document: {
-      ...document,
-      access: document.ownerId === user.id ? "owner" : "editor",
-    },
+    document: result.document,
   });
 }

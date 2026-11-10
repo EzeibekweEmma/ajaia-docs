@@ -2,8 +2,11 @@
 
 import {
   CheckCircle2,
+  Eye,
   LoaderCircle,
+  Pencil,
   Share2,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -19,9 +22,12 @@ type ShareableUser = {
 
 type Collaborator = {
   id: string;
+  role: ShareRole;
   createdAt: string;
   user: ShareableUser;
 };
+
+type ShareRole = "viewer" | "editor";
 
 type ShareDialogProps = {
   documentId: string;
@@ -49,6 +55,8 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
   const [users, setUsers] = useState<ShareableUser[]>([]);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [selectedUserId, setSelectedUserId] = useState("");
+  const [selectedRole, setSelectedRole] = useState<ShareRole>("editor");
+  const [managingShareId, setManagingShareId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +112,7 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
         setUsers(usersBody.users);
         setCollaborators(collaboratorsBody.collaborators);
         setSelectedUserId("");
+        setSelectedRole("editor");
         requestAnimationFrame(() => closeButtonRef.current?.focus());
       } catch (loadError) {
         if (loadError instanceof Error && loadError.name !== "AbortError") {
@@ -148,7 +157,7 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
       const response = await fetch(`/api/documents/${documentId}/shares`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: selectedUserId }),
+        body: JSON.stringify({ userId: selectedUserId, role: selectedRole }),
       });
 
       if (!response.ok) {
@@ -162,7 +171,9 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
       };
       setCollaborators((current) => [...current, body.collaborator]);
       setSelectedUserId("");
-      setSuccess(`${body.collaborator.user.name} can now edit this document.`);
+      setSuccess(
+        `${body.collaborator.user.name} now has ${body.collaborator.role} access.`,
+      );
     } catch (shareError) {
       setError(
         shareError instanceof Error
@@ -171,6 +182,81 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
       );
     } finally {
       setIsSharing(false);
+    }
+  }
+
+  async function handleRoleChange(collaborator: Collaborator, role: ShareRole) {
+    setManagingShareId(collaborator.id);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const response = await fetch(
+        `/api/documents/${documentId}/shares/${collaborator.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role }),
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          await getResponseMessage(response, "Could not change access."),
+        );
+      }
+
+      const body = (await response.json()) as { collaborator: Collaborator };
+      setCollaborators((current) =>
+        current.map((item) =>
+          item.id === body.collaborator.id ? body.collaborator : item,
+        ),
+      );
+      setSuccess(`${collaborator.user.name} now has ${role} access.`);
+    } catch (updateError) {
+      setError(
+        updateError instanceof Error
+          ? updateError.message
+          : "Could not change access.",
+      );
+    } finally {
+      setManagingShareId(null);
+    }
+  }
+
+  async function handleRemove(collaborator: Collaborator) {
+    if (!window.confirm(`Remove ${collaborator.user.name}'s access?`)) {
+      return;
+    }
+
+    setManagingShareId(collaborator.id);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const response = await fetch(
+        `/api/documents/${documentId}/shares/${collaborator.id}`,
+        { method: "DELETE" },
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          await getResponseMessage(response, "Could not remove access."),
+        );
+      }
+
+      setCollaborators((current) =>
+        current.filter((item) => item.id !== collaborator.id),
+      );
+      setSuccess(`${collaborator.user.name}'s access was removed.`);
+    } catch (removeError) {
+      setError(
+        removeError instanceof Error
+          ? removeError.message
+          : "Could not remove access.",
+      );
+    } finally {
+      setManagingShareId(null);
     }
   }
 
@@ -208,7 +294,7 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
                     Share document
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Invite a teammate to open, rename, and edit this document.
+                    Choose whether teammates can only view or can also edit.
                   </p>
                 </div>
                 <button
@@ -238,9 +324,9 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
                         className="mb-2 block text-sm font-semibold text-slate-800"
                         htmlFor="share-user"
                       >
-                        Add an editor
+                        Add a person
                       </label>
-                      <div className="flex flex-col gap-2 sm:flex-row">
+                      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
                         <select
                           className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-500"
                           disabled={availableUsers.length === 0 || isSharing}
@@ -262,6 +348,18 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
                               {user.name} — {user.email}
                             </option>
                           ))}
+                        </select>
+                        <select
+                          aria-label="Access level"
+                          className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100"
+                          disabled={availableUsers.length === 0 || isSharing}
+                          onChange={(event) =>
+                            setSelectedRole(event.target.value as ShareRole)
+                          }
+                          value={selectedRole}
+                        >
+                          <option value="editor">Can edit</option>
+                          <option value="viewer">Can view</option>
                         </select>
                         <button
                           className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-300"
@@ -310,7 +408,7 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
                           className="text-sm font-semibold text-slate-800"
                           id="collaborators-title"
                         >
-                          People with editor access
+                          People with access
                         </h3>
                       </div>
                       {collaborators.length === 0 ? (
@@ -335,9 +433,52 @@ export function ShareDialog({ documentId }: ShareDialogProps) {
                                   {collaborator.user.email}
                                 </span>
                               </span>
-                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-                                Editor
+                              <select
+                                aria-label={`Access level for ${collaborator.user.name}`}
+                                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:opacity-50"
+                                disabled={managingShareId === collaborator.id}
+                                onChange={(event) =>
+                                  void handleRoleChange(
+                                    collaborator,
+                                    event.target.value as ShareRole,
+                                  )
+                                }
+                                value={collaborator.role}
+                              >
+                                <option value="editor">Can edit</option>
+                                <option value="viewer">Can view</option>
+                              </select>
+                              <span
+                                className="hidden text-slate-400 sm:inline-flex"
+                                title={
+                                  collaborator.role === "editor"
+                                    ? "Can edit"
+                                    : "View only"
+                                }
+                              >
+                                {collaborator.role === "editor" ? (
+                                  <Pencil aria-hidden="true" className="size-4" />
+                                ) : (
+                                  <Eye aria-hidden="true" className="size-4" />
+                                )}
                               </span>
+                              <button
+                                aria-label={`Remove access for ${collaborator.user.name}`}
+                                className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:opacity-40"
+                                disabled={managingShareId === collaborator.id}
+                                onClick={() => void handleRemove(collaborator)}
+                                title="Remove access"
+                                type="button"
+                              >
+                                {managingShareId === collaborator.id ? (
+                                  <LoaderCircle
+                                    aria-hidden="true"
+                                    className="size-4 animate-spin"
+                                  />
+                                ) : (
+                                  <Trash2 aria-hidden="true" className="size-4" />
+                                )}
+                              </button>
                             </li>
                           ))}
                         </ul>
