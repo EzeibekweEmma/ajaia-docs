@@ -6,7 +6,7 @@ Source repository: [github.com/EzeibekweEmma/ajaia-docs](https://github.com/Ezei
 
 Live URL: [ajaia-docs-seven-roan.vercel.app](https://ajaia-docs-seven-roan.vercel.app)
 
-> Deployment status, verified 10 November 2026: the login page is reachable over HTTPS and returns `200`, but the published Alice credentials return `401`. The live deployment also appears to predate the latest local hardening commits. Run the production migration and seed steps, push the current branch, redeploy, and complete the smoke test below before submission.
+> Deployment status, verified 10 November 2026: the login page and Alice authentication both return `200`, and the expected production security headers are active. The complete Alice/Bob workflow passed locally against the production build and PostgreSQL. Push the final documentation commit, complete the browser walkthrough on the live URL, and add the recording link before submission.
 
 ## Features
 
@@ -253,4 +253,4 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for design details and [AI_WORKFLOW.md](A
 - DOCX import extracts editable text; it does not preserve the original Word layout or advanced formatting.
 - There is no version history or conflict-resolution UI beyond ordered autosave requests.
 - Automated tests use mocked service boundaries rather than a disposable PostgreSQL integration database.
-- The currently published Vercel deployment must be reseeded and redeployed before its demo login can be considered submission-ready.
+- The final documentation commit and walkthrough URL still need to be pushed before submission.

@@ -2,51 +2,95 @@
 
 ## Application summary
 
-Ajaia Docs is a production-oriented collaborative document editor built with Next.js, TypeScript, Tiptap, Prisma, and PostgreSQL. Reviewers can log in with seeded accounts, create and import documents, format and autosave content, and collaborate through backend-enforced viewer/editor permissions.
+Ajaia Docs is a production-oriented collaborative document editor built with Next.js, TypeScript, Tiptap, Prisma, and PostgreSQL. Reviewers can log in with seeded accounts, create or import documents, format and autosave content, and collaborate through backend-enforced owner, editor, and viewer permissions.
 
-## Source and deployment
+## Submission locations
 
 - Source repository: [https://github.com/EzeibekweEmma/ajaia-docs](https://github.com/EzeibekweEmma/ajaia-docs)
-- Local working branch: `main`
-- Live URL: [https://ajaia-docs-seven-roan.vercel.app](https://ajaia-docs-seven-roan.vercel.app)
-- Walkthrough video: pending; see `walkthrough-url.txt`
+- Local branch: `main`
+- Live deployment: [https://ajaia-docs-seven-roan.vercel.app](https://ajaia-docs-seven-roan.vercel.app)
+- Walkthrough recording: pending in `walkthrough-url.txt`
+- Walkthrough script: `WALKTHROUGH.md`
 
-### Deployment status
+## Deployment status
 
-The public login page was verified reachable on 10 November 2026 (`200`, correct page title, HTTPS). However, a login attempt using `alice@ajaia.dev` / `alice12345` returned `401`. The live response headers also indicate that it predates the latest local hardening configuration.
+The existing Vercel deployment was checked on 10 November 2026:
 
-The URL is therefore **reachable but not yet verified submission-ready**. The production database must be migrated and seeded, the latest local commits must be pushed, and Vercel must redeploy before the final walkthrough.
+- `GET /login` returned `200` over HTTPS.
+- The page returned the expected hardened headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
+- The `X-Powered-By` disclosure header was absent.
+- `POST /api/auth/login` with Alice's documented credentials returned `200` and only public user fields.
+
+No new deployment was initiated because no Vercel or production-database credentials were available in the workspace. The complete data-mutating workflow was verified against the local production build and PostgreSQL. A final live browser walkthrough remains a manual step.
+
+## Definition of Done verification
+
+| Requirement | Status | Evidence from final verification |
+| --- | --- | --- |
+| Reviewer can log in as Alice | Pass | Local and public production login returned Alice's public user record; cookie-backed session survived a follow-up session request. |
+| Alice can create a document | Pass | Blank document created through the production Route Handler against PostgreSQL. |
+| Alice can rename it | Pass | Title changed to `Phase 8 verification` and was returned by the server. |
+| Alice can edit and format text | Pass | Persisted Tiptap JSON included a heading, paragraph, bold/underline marks, and a bullet list. Toolbar/component code covers all required formats. |
+| Changes persist after refresh/reopen | Pass | A separate authenticated `GET` returned the saved title and structured content. |
+| Alice can import a `.txt` file | Pass | Multipart TXT import created an editable document with the sanitized filename title. |
+| Alice can share with Bob | Pass | Owner granted Bob editor access; duplicate sharing returned `409`. |
+| Bob finds it under Shared with me | Pass | Bob's document list contained the document in `shared` with `editor` access. |
+| Bob can edit and save | Pass | Bob changed the title and structured content through the authorized update route. |
+| Alice can see Bob's update | Pass | Alice's subsequent read returned `Bob saved this update`. |
+| Unauthorized access is rejected | Pass | Viewer update returned `403`, collaborator sharing returned `403`, removed access and unrelated access returned safe `404`, and unauthenticated listing returned `401`. |
+| Server-side validation works | Pass | Invalid PDF import returned `415`; test suite also covers invalid JSON updates, empty files, unsupported roles, and oversized files. |
+| Automated tests are included and pass | Pass | 40 tests across 9 files passed. |
+| Production build succeeds | Pass | Next.js optimized build completed and listed all expected pages and API routes. |
+| README is accurate and complete | Pass | Setup, environment, migrations, seed, tests, deployment, credentials, and limitations are documented. |
+| Architecture and AI workflow notes exist | Pass | `ARCHITECTURE.md` and `AI_WORKFLOW.md` are complete. |
+| Submission documentation is complete | Pass | This file, the README, architecture note, AI workflow note, walkthrough script, and pending URL file are present. |
+| Deployment status is honestly documented | Pass | Public page/auth checks are recorded; no unverified production mutation or deployment is claimed. |
+
+All temporary local verification documents and shares were deleted after the checks.
+
+## Final command results
+
+Executed on 10 November 2026 with Node.js `v22.23.2`:
+
+| Command | Exact result |
+| --- | --- |
+| `npm run db:migrate:deploy` | Passed; 2 migrations found, no pending migrations. |
+| `npm run db:seed` | Passed; 7 demo users seeded idempotently. |
+| `npm run lint` | Passed with no ESLint errors or warnings. |
+| `npm run typecheck` | Passed; `tsc --noEmit` returned successfully. |
+| `npm run test` | Passed; 9 files and 40 tests passed. |
+| `npm run build` | Passed; compilation, TypeScript, page-data collection, and 11 static pages completed. |
+
+The production build exposed all expected application routes, including document CRUD, import, sharing, access management, and ownership transfer.
 
 ## Features completed
 
 - Credentials login/logout and persistent signed sessions
 - Seven idempotently seeded demo accounts with bcrypt password hashes
-- Protected dashboard with owned/shared sections and document previews
+- Protected responsive dashboard with owned/shared sections and content previews
 - Blank document creation, rename, deletion, and persistent retrieval
 - Tiptap rich-text editing with all required formatting controls
 - Reliable debounced autosave with ordered requests, failure preservation, and retry
-- TXT import plus approved Markdown and DOCX import
-- Viewer and editor access roles
-- Searchable owner-only sharing UI
-- Role changes and access removal
-- Transactional ownership transfer
-- Server-enforced authorization and strict validation
-- Responsive loading, error, empty, and confirmation states
+- TXT, Markdown, and DOCX import with server validation and a 1 MB limit
+- Viewer and editor roles with server-enforced permissions
+- Searchable owner-only sharing dialog
+- Role changes, view-only access, and access removal
+- Transactional ownership transfer that preserves former-owner editor access
+- Safe `400`, `401`, `403`, `404`, `409`, `413`, and `415` handling
+- Loading, error, empty, confirmation, and autosave feedback states
 - Security headers and explicit public-field responses
-- Focused automated service, route, hook, import, permission, and component tests
+- Focused service, route, hook, import, permission, and component tests
 
 ## Incomplete or intentionally excluded
 
-- Real-time simultaneous co-editing, live cursors, and presence
+- Real-time simultaneous editing, live cursors, and presence
 - Comments or commenter access
-- Version history and conflict-resolution UI
+- Version history and optimistic conflict-resolution UI
 - Public links, registration, password reset, and email invitations
 - Full-fidelity Markdown and DOCX layout conversion
-- Browser-driven end-to-end tests and PostgreSQL integration tests
-- Walkthrough recording
-- Final verification of the current commit on the public Vercel URL
+- Browser-driven automated end-to-end tests and disposable PostgreSQL integration tests
 
-These items are outside the required core except for the walkthrough and final deployment verification, which remain manual submission tasks.
+These are outside the required core. The only outstanding submission artifact is the walkthrough recording and its public URL.
 
 ## Demo accounts
 
@@ -62,41 +106,46 @@ These items are outside the required core except for the walkthrough and final d
 
 The primary assessment workflow uses Alice as owner and Bob as collaborator.
 
-## Test and build results
-
-Latest verified local results on 10 November 2026:
-
-| Command | Result |
-| --- | --- |
-| `npm run lint` | Passed |
-| `npm run typecheck` | Passed |
-| `npm run test` | Passed: 40 tests in 9 files |
-| `npm run build` | Passed: optimized Next.js production build |
-
-Manual local API verification also covered Alice-to-Bob sharing, editing permissions, ownership transfer, former-owner editor access, forbidden collaborator transfer, transfer back, and cleanup.
-
 ## Known limitations
 
 - Collaboration is sequential and uses the most recently persisted save.
-- The autosave model sends complete title/content snapshots rather than patches.
+- Autosave sends complete title/content snapshots rather than incremental operations.
 - Imported DOCX files preserve extracted text, not original Word styling and layout.
-- A large deployment should add rate limiting, observability, integration tests, and optimistic concurrency.
-- The current public deployment does not yet accept the documented Alice credentials.
+- A larger production system should add rate limiting, audit logging, observability, integration tests, and optimistic concurrency.
+- The final UI walkthrough must still be recorded manually.
 
-## Required manual completion steps
+## Final submission checklist
 
-1. Push the current local `main` branch to GitHub.
-2. In the production PostgreSQL project, run:
+- [x] Core application implemented
+- [x] Required and approved extended features implemented
+- [x] PostgreSQL schema and migrations committed
+- [x] Idempotent demo seed committed and verified
+- [x] Server authorization and validation verified
+- [x] Local production end-to-end workflow passed
+- [x] Lint passed
+- [x] TypeScript passed
+- [x] All automated tests passed
+- [x] Production build passed
+- [x] README completed
+- [x] Architecture note completed
+- [x] AI workflow note completed from actual work
+- [x] Submission document completed
+- [x] Live URL reachable and Alice authentication verified
+- [x] No `.env`, Vercel state, private key, or generated client committed
+- [ ] Push the final Phase 8 documentation commit to GitHub
+- [ ] Perform the scripted workflow once in the live browser while recording
+- [ ] Upload the walkthrough and replace the pending line in `walkthrough-url.txt`
+- [ ] Push the walkthrough URL update
+- [ ] Submit the repository, live URL, and walkthrough URL
 
-   ```bash
-   DATABASE_URL="<production-direct-postgresql-url>" npm run db:migrate:deploy
-   DATABASE_URL="<production-direct-postgresql-url>" npm run db:seed
-   ```
+## Manual handoff steps
 
-3. Confirm Vercel Production has the correct pooled `DATABASE_URL` and a stable random `SESSION_SECRET` of at least 32 characters.
-4. Trigger a new production deployment from the updated `main` branch.
-5. Complete the production smoke test in `README.md`, including Alice login and the Alice -> Bob -> Alice collaboration workflow.
-6. Record a concise walkthrough showing login, creation, formatting, autosave, import, sharing, Bob's edit, view-only behavior, and access management.
-7. Upload the video and replace the pending line in `walkthrough-url.txt` with the real public link.
-8. Update this file only if the final deployment URL or test results change.
-9. Submit the GitHub repository, verified live URL, and walkthrough URL.
+1. Push the current `main` branch.
+2. Open the live URL and follow `WALKTHROUGH.md` while recording.
+3. Upload the recording to the chosen video host with reviewer-visible permissions.
+4. Replace the pending text in `walkthrough-url.txt` with the final URL.
+5. Update this file's checklist, commit, and push the URL change.
+6. Submit:
+   - Repository: `https://github.com/EzeibekweEmma/ajaia-docs`
+   - Application: `https://ajaia-docs-seven-roan.vercel.app`
+   - Walkthrough: the URL added to `walkthrough-url.txt`

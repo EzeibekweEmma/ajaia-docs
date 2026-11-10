@@ -80,7 +80,7 @@ npm run build  -> passed
 
 The local production server was started and inspected with curl. It returned the configured anti-framing, MIME-sniffing, referrer, and permissions headers and did not return `X-Powered-By`.
 
-The supplied Vercel URL was checked separately. Its `/login` page returned `200` and the expected title, but Alice's documented credentials returned `401`. This is recorded as a deployment blocker rather than being reported as a successful end-to-end production deployment.
+The supplied Vercel URL was checked separately. An initial check found the page online while Alice authentication returned `401`. After the deployment updated, the final check returned `200` for both `/login` and Alice authentication, and exposed the expected hardened headers. The complete data-mutating collaboration workflow was verified on the local production build rather than creating temporary records in the live database.
 
 ## Known weaknesses
 
@@ -89,5 +89,5 @@ The supplied Vercel URL was checked separately. Its `/login` page returned `200`
 - Concurrent edits across different users use last persisted save semantics; there is no version conflict UI.
 - Authentication has no distributed rate limiter or lockout policy.
 - Markdown and DOCX conversion are intentionally limited.
-- The public deployment needs the production database seeded and the current local commits pushed and redeployed.
+- The final documentation commit still needs to be pushed, and the live browser walkthrough still needs to be recorded.
 - A walkthrough video has not yet been recorded.
