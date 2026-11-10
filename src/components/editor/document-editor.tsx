@@ -8,6 +8,7 @@ import Link from "next/link";
 
 import { EditorToolbar } from "@/components/editor/editor-toolbar";
 import { SaveStatusIndicator } from "@/components/editor/save-status";
+import { ShareDialog } from "@/components/sharing/share-dialog";
 import { useDocumentAutosave } from "@/hooks/use-document-autosave";
 import type { TiptapNode } from "@/lib/validation/documents";
 
@@ -96,6 +97,7 @@ export function DocumentEditor({
               onRetry={autosave.retry}
               status={autosave.status}
             />
+            {access === "Owner" && <ShareDialog documentId={documentId} />}
             <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 md:inline-flex">
               <ShieldCheck aria-hidden="true" className="size-3.5" />
               {access}

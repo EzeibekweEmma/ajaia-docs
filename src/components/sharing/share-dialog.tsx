@@ -1,0 +1,355 @@
+"use client";
+
+import {
+  CheckCircle2,
+  LoaderCircle,
+  Share2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+type ShareableUser = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+type Collaborator = {
+  id: string;
+  createdAt: string;
+  user: ShareableUser;
+};
+
+type ShareDialogProps = {
+  documentId: string;
+};
+
+async function getResponseMessage(response: Response, fallback: string) {
+  const body: unknown = await response.json().catch(() => null);
+
+  if (
+    body &&
+    typeof body === "object" &&
+    "message" in body &&
+    typeof body.message === "string"
+  ) {
+    return body.message;
+  }
+
+  return fallback;
+}
+
+export function ShareDialog({ documentId }: ShareDialogProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [users, setUsers] = useState<ShareableUser[]>([]);
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  const sharedUserIds = useMemo(
+    () => new Set(collaborators.map((collaborator) => collaborator.user.id)),
+    [collaborators],
+  );
+  const availableUsers = users.filter((user) => !sharedUserIds.has(user.id));
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadSharingData() {
+      setIsLoading(true);
+      setError(null);
+      setSuccess(null);
+
+      try {
+        const [usersResponse, collaboratorsResponse] = await Promise.all([
+          fetch("/api/users", { signal: controller.signal }),
+          fetch(`/api/documents/${documentId}/shares`, {
+            signal: controller.signal,
+          }),
+        ]);
+
+        if (!usersResponse.ok) {
+          throw new Error(
+            await getResponseMessage(usersResponse, "Could not load users."),
+          );
+        }
+
+        if (!collaboratorsResponse.ok) {
+          throw new Error(
+            await getResponseMessage(
+              collaboratorsResponse,
+              "Could not load collaborators.",
+            ),
+          );
+        }
+
+        const usersBody = (await usersResponse.json()) as {
+          users: ShareableUser[];
+        };
+        const collaboratorsBody = (await collaboratorsResponse.json()) as {
+          collaborators: Collaborator[];
+        };
+
+        setUsers(usersBody.users);
+        setCollaborators(collaboratorsBody.collaborators);
+        setSelectedUserId("");
+        requestAnimationFrame(() => closeButtonRef.current?.focus());
+      } catch (loadError) {
+        if (loadError instanceof Error && loadError.name !== "AbortError") {
+          setError(loadError.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadSharingData();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      controller.abort();
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [documentId, isOpen]);
+
+  async function handleShare() {
+    if (!selectedUserId || isSharing) {
+      return;
+    }
+
+    setIsSharing(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const response = await fetch(`/api/documents/${documentId}/shares`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: selectedUserId }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getResponseMessage(response, "Could not share the document."),
+        );
+      }
+
+      const body = (await response.json()) as {
+        collaborator: Collaborator;
+      };
+      setCollaborators((current) => [...current, body.collaborator]);
+      setSelectedUserId("");
+      setSuccess(`${body.collaborator.user.name} can now edit this document.`);
+    } catch (shareError) {
+      setError(
+        shareError instanceof Error
+          ? shareError.message
+          : "Could not share the document.",
+      );
+    } finally {
+      setIsSharing(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        className="inline-flex h-9 items-center gap-2 rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+        onClick={() => setIsOpen(true)}
+        type="button"
+      >
+        <Share2 aria-hidden="true" className="size-4" />
+        <span className="hidden sm:inline">Share</span>
+      </button>
+
+      {isOpen &&
+        createPortal(
+          <div
+            aria-labelledby="share-dialog-title"
+            aria-modal="true"
+            className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setIsOpen(false);
+              }
+            }}
+            role="dialog"
+          >
+            <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+              <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4 sm:px-6">
+                <div>
+                  <h2
+                    className="text-lg font-bold text-slate-950"
+                    id="share-dialog-title"
+                  >
+                    Share document
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Invite a teammate to open, rename, and edit this document.
+                  </p>
+                </div>
+                <button
+                  aria-label="Close sharing dialog"
+                  className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+                  onClick={() => setIsOpen(false)}
+                  ref={closeButtonRef}
+                  type="button"
+                >
+                  <X aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+
+              <div className="space-y-5 px-5 py-5 sm:px-6">
+                {isLoading ? (
+                  <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-slate-500">
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="size-5 animate-spin"
+                    />
+                    Loading sharing details…
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label
+                        className="mb-2 block text-sm font-semibold text-slate-800"
+                        htmlFor="share-user"
+                      >
+                        Add an editor
+                      </label>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <select
+                          className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-500"
+                          disabled={availableUsers.length === 0 || isSharing}
+                          id="share-user"
+                          onChange={(event) => {
+                            setSelectedUserId(event.target.value);
+                            setError(null);
+                            setSuccess(null);
+                          }}
+                          value={selectedUserId}
+                        >
+                          <option value="">
+                            {availableUsers.length === 0
+                              ? "Everyone already has access"
+                              : "Select a teammate"}
+                          </option>
+                          {availableUsers.map((user) => (
+                            <option key={user.id} value={user.id}>
+                              {user.name} — {user.email}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-300"
+                          disabled={!selectedUserId || isSharing}
+                          onClick={() => void handleShare()}
+                          type="button"
+                        >
+                          {isSharing ? (
+                            <LoaderCircle
+                              aria-hidden="true"
+                              className="size-4 animate-spin"
+                            />
+                          ) : (
+                            <UserPlus aria-hidden="true" className="size-4" />
+                          )}
+                          {isSharing ? "Sharing…" : "Grant access"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {error && (
+                      <p
+                        className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                        role="alert"
+                      >
+                        {error}
+                      </p>
+                    )}
+                    {success && (
+                      <p
+                        className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700"
+                        role="status"
+                      >
+                        <CheckCircle2 aria-hidden="true" className="size-4" />
+                        {success}
+                      </p>
+                    )}
+
+                    <section aria-labelledby="collaborators-title">
+                      <div className="mb-3 flex items-center gap-2">
+                        <Users
+                          aria-hidden="true"
+                          className="size-4 text-slate-500"
+                        />
+                        <h3
+                          className="text-sm font-semibold text-slate-800"
+                          id="collaborators-title"
+                        >
+                          People with editor access
+                        </h3>
+                      </div>
+                      {collaborators.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+                          This document has not been shared yet.
+                        </div>
+                      ) : (
+                        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                          {collaborators.map((collaborator) => (
+                            <li
+                              className="flex items-center gap-3 px-3 py-3"
+                              key={collaborator.id}
+                            >
+                              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
+                                {collaborator.user.name.charAt(0).toUpperCase()}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold text-slate-900">
+                                  {collaborator.user.name}
+                                </span>
+                                <span className="block truncate text-xs text-slate-500">
+                                  {collaborator.user.email}
+                                </span>
+                              </span>
+                              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                Editor
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
