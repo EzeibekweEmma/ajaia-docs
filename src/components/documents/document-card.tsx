@@ -249,11 +249,12 @@ export function DocumentCard({ document: documentItem }: DocumentCardProps) {
                 <MoreVertical aria-hidden="true" className="size-5" />
               </button>
 
-              {isMenuOpen && (
-                <div
-                  className="absolute bottom-11 right-0 z-20 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
-                  role="menu"
-                >
+              <div
+                className={`${
+                  isMenuOpen ? "" : "hidden "
+                }absolute bottom-11 right-0 z-20 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl`}
+                role="menu"
+              >
                   {canRename && (
                     <button
                       className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-slate-950 focus:bg-slate-50 focus:outline-none"
@@ -267,7 +268,11 @@ export function DocumentCard({ document: documentItem }: DocumentCardProps) {
                   )}
                   {isOwner && (
                     <div onClick={() => setIsMenuOpen(false)} role="none">
-                      <ShareDialog documentId={documentItem.id} triggerVariant="menu" />
+                      <ShareDialog
+                        documentId={documentItem.id}
+                        documentTitle={title}
+                        triggerVariant="menu"
+                      />
                     </div>
                   )}
                   {isOwner && (
@@ -281,8 +286,7 @@ export function DocumentCard({ document: documentItem }: DocumentCardProps) {
                       Delete
                     </button>
                   )}
-                </div>
-              )}
+              </div>
             </div>
           )}
         </div>

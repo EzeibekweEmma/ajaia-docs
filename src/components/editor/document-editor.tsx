@@ -113,7 +113,12 @@ export function DocumentEditor({
                 View only
               </span>
             )}
-            {access === "Owner" && <ShareDialog documentId={documentId} />}
+            {access === "Owner" && (
+              <ShareDialog
+                documentId={documentId}
+                documentTitle={autosave.title}
+              />
+            )}
             <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 md:inline-flex">
               <ShieldCheck aria-hidden="true" className="size-3.5" />
               {access}

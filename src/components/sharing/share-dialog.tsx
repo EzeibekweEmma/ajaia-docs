@@ -1,14 +1,16 @@
 "use client";
 
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Crown,
   Eye,
   LoaderCircle,
   Pencil,
+  Search,
   Share2,
   Trash2,
-  UserPlus,
-  Users,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +22,8 @@ type ShareableUser = {
   email: string;
 };
 
+type ShareRole = "viewer" | "editor";
+
 type Collaborator = {
   id: string;
   role: ShareRole;
@@ -27,16 +31,14 @@ type Collaborator = {
   user: ShareableUser;
 };
 
-type ShareRole = "viewer" | "editor";
-
 type ShareDialogProps = {
   documentId: string;
+  documentTitle?: string;
   triggerVariant?: "primary" | "menu";
 };
 
 async function getResponseMessage(response: Response, fallback: string) {
   const body: unknown = await response.json().catch(() => null);
-
   if (
     body &&
     typeof body === "object" &&
@@ -45,31 +47,59 @@ async function getResponseMessage(response: Response, fallback: string) {
   ) {
     return body.message;
   }
-
   return fallback;
+}
+
+function UserAvatar({ user }: { user: ShareableUser }) {
+  return (
+    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">
+      {user.name.charAt(0).toUpperCase()}
+    </span>
+  );
 }
 
 export function ShareDialog({
   documentId,
+  documentTitle = "document",
   triggerVariant = "primary",
 }: ShareDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [users, setUsers] = useState<ShareableUser[]>([]);
+  const [currentUser, setCurrentUser] = useState<ShareableUser | null>(null);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  const [query, setQuery] = useState("");
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState("");
   const [selectedRole, setSelectedRole] = useState<ShareRole>("editor");
+  const [roleMenuId, setRoleMenuId] = useState<string | null>(null);
   const [managingShareId, setManagingShareId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const roleMenuRef = useRef<HTMLDivElement>(null);
 
   const sharedUserIds = useMemo(
     () => new Set(collaborators.map((collaborator) => collaborator.user.id)),
     [collaborators],
   );
-  const availableUsers = users.filter((user) => !sharedUserIds.has(user.id));
+  const availableUsers = useMemo(
+    () => users.filter((user) => !sharedUserIds.has(user.id)),
+    [sharedUserIds, users],
+  );
+  const filteredUsers = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) {
+      return availableUsers;
+    }
+    return availableUsers.filter(
+      (user) =>
+        user.name.toLowerCase().includes(normalizedQuery) ||
+        user.email.toLowerCase().includes(normalizedQuery),
+    );
+  }, [availableUsers, query]);
+  const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
 
   useEffect(() => {
     if (!isOpen) {
@@ -82,26 +112,29 @@ export function ShareDialog({
       setIsLoading(true);
       setError(null);
       setSuccess(null);
+      setQuery("");
+      setSelectedUserId("");
+      setSelectedRole("editor");
+      setRoleMenuId(null);
 
       try {
-        const [usersResponse, collaboratorsResponse] = await Promise.all([
-          fetch("/api/users", { signal: controller.signal }),
-          fetch(`/api/documents/${documentId}/shares`, {
-            signal: controller.signal,
-          }),
-        ]);
+        const [usersResponse, collaboratorsResponse, sessionResponse] =
+          await Promise.all([
+            fetch("/api/users", { signal: controller.signal }),
+            fetch(`/api/documents/${documentId}/shares`, {
+              signal: controller.signal,
+            }),
+            fetch("/api/auth/session", { signal: controller.signal }),
+          ]);
 
-        if (!usersResponse.ok) {
-          throw new Error(
-            await getResponseMessage(usersResponse, "Could not load users."),
-          );
+        if (!usersResponse.ok || !sessionResponse.ok) {
+          throw new Error("Could not load registered people.");
         }
-
         if (!collaboratorsResponse.ok) {
           throw new Error(
             await getResponseMessage(
               collaboratorsResponse,
-              "Could not load collaborators.",
+              "Could not load people with access.",
             ),
           );
         }
@@ -112,11 +145,13 @@ export function ShareDialog({
         const collaboratorsBody = (await collaboratorsResponse.json()) as {
           collaborators: Collaborator[];
         };
+        const sessionBody = (await sessionResponse.json()) as {
+          user: ShareableUser;
+        };
 
         setUsers(usersBody.users);
         setCollaborators(collaboratorsBody.collaborators);
-        setSelectedUserId("");
-        setSelectedRole("editor");
+        setCurrentUser(sessionBody.user);
         requestAnimationFrame(() => closeButtonRef.current?.focus());
       } catch (loadError) {
         if (loadError instanceof Error && loadError.name !== "AbortError") {
@@ -148,8 +183,23 @@ export function ShareDialog({
     };
   }, [documentId, isOpen]);
 
+  useEffect(() => {
+    if (!roleMenuId) {
+      return;
+    }
+
+    function closeRoleMenu(event: PointerEvent) {
+      if (!roleMenuRef.current?.contains(event.target as Node)) {
+        setRoleMenuId(null);
+      }
+    }
+
+    document.addEventListener("pointerdown", closeRoleMenu);
+    return () => document.removeEventListener("pointerdown", closeRoleMenu);
+  }, [roleMenuId]);
+
   async function handleShare() {
-    if (!selectedUserId || isSharing) {
+    if (!selectedUser || isSharing) {
       return;
     }
 
@@ -161,7 +211,7 @@ export function ShareDialog({
       const response = await fetch(`/api/documents/${documentId}/shares`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: selectedUserId, role: selectedRole }),
+        body: JSON.stringify({ userId: selectedUser.id, role: selectedRole }),
       });
 
       if (!response.ok) {
@@ -170,14 +220,12 @@ export function ShareDialog({
         );
       }
 
-      const body = (await response.json()) as {
-        collaborator: Collaborator;
-      };
+      const body = (await response.json()) as { collaborator: Collaborator };
       setCollaborators((current) => [...current, body.collaborator]);
       setSelectedUserId("");
-      setSuccess(
-        `${body.collaborator.user.name} now has ${body.collaborator.role} access.`,
-      );
+      setSelectedRole("editor");
+      setQuery("");
+      setSuccess(`${body.collaborator.user.name} now has access.`);
     } catch (shareError) {
       setError(
         shareError instanceof Error
@@ -190,6 +238,11 @@ export function ShareDialog({
   }
 
   async function handleRoleChange(collaborator: Collaborator, role: ShareRole) {
+    setRoleMenuId(null);
+    if (role === collaborator.role) {
+      return;
+    }
+
     setManagingShareId(collaborator.id);
     setError(null);
     setSuccess(null);
@@ -229,6 +282,7 @@ export function ShareDialog({
   }
 
   async function handleRemove(collaborator: Collaborator) {
+    setRoleMenuId(null);
     if (!window.confirm(`Remove ${collaborator.user.name}'s access?`)) {
       return;
     }
@@ -295,22 +349,17 @@ export function ShareDialog({
             }}
             role="dialog"
           >
-            <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-              <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4 sm:px-6">
-                <div>
-                  <h2
-                    className="text-lg font-bold text-slate-950"
-                    id="share-dialog-title"
-                  >
-                    Share document
-                  </h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Choose whether teammates can only view or can also edit.
-                  </p>
-                </div>
+            <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white shadow-2xl">
+              <div className="flex items-center justify-between gap-4 px-5 pb-3 pt-5 sm:px-7 sm:pt-6">
+                <h2
+                  className="min-w-0 truncate text-xl font-semibold text-slate-950 sm:text-2xl"
+                  id="share-dialog-title"
+                >
+                  Share “{documentTitle}”
+                </h2>
                 <button
                   aria-label="Close sharing dialog"
-                  className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-indigo-100"
                   onClick={() => setIsOpen(false)}
                   ref={closeButtonRef}
                   type="button"
@@ -319,77 +368,139 @@ export function ShareDialog({
                 </button>
               </div>
 
-              <div className="space-y-5 px-5 py-5 sm:px-6">
+              <div className="space-y-5 px-5 pb-5 sm:px-7">
                 {isLoading ? (
-                  <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-slate-500">
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-5 animate-spin"
-                    />
+                  <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-slate-500">
+                    <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
                     Loading sharing details…
                   </div>
                 ) : (
                   <>
-                    <div>
-                      <label
-                        className="mb-2 block text-sm font-semibold text-slate-800"
-                        htmlFor="share-user"
-                      >
-                        Add a person
-                      </label>
-                      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
-                        <select
-                          className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-500"
-                          disabled={availableUsers.length === 0 || isSharing}
-                          id="share-user"
-                          onChange={(event) => {
-                            setSelectedUserId(event.target.value);
-                            setError(null);
-                            setSuccess(null);
-                          }}
-                          value={selectedUserId}
+                    <div
+                      className="relative"
+                      onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) {
+                          setIsPickerOpen(false);
+                        }
+                      }}
+                    >
+                      <Search
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-4 top-4 z-10 size-5 text-slate-400"
+                      />
+                      <input
+                        aria-label="Search registered people"
+                        aria-autocomplete="list"
+                        aria-controls="registered-people-results"
+                        aria-expanded={isPickerOpen}
+                        className="h-13 w-full rounded-xl border border-slate-300 bg-white pl-12 pr-4 text-base text-slate-950 outline-none transition placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                        onChange={(event) => {
+                          setQuery(event.target.value);
+                          setSelectedUserId("");
+                          setIsPickerOpen(true);
+                          setError(null);
+                        }}
+                        onFocus={() => setIsPickerOpen(true)}
+                        placeholder="Search registered people by name or email"
+                        role="combobox"
+                        value={query}
+                      />
+
+                      {isPickerOpen && (
+                        <div
+                          className="absolute inset-x-0 top-14 z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-2 shadow-2xl"
+                          id="registered-people-results"
+                          role="listbox"
                         >
-                          <option value="">
-                            {availableUsers.length === 0
-                              ? "Everyone already has access"
-                              : "Select a teammate"}
-                          </option>
-                          {availableUsers.map((user) => (
-                            <option key={user.id} value={user.id}>
-                              {user.name} — {user.email}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label="Access level"
-                          className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100"
-                          disabled={availableUsers.length === 0 || isSharing}
-                          onChange={(event) =>
-                            setSelectedRole(event.target.value as ShareRole)
-                          }
-                          value={selectedRole}
-                        >
-                          <option value="editor">Can edit</option>
-                          <option value="viewer">Can view</option>
-                        </select>
-                        <button
-                          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-300"
-                          disabled={!selectedUserId || isSharing}
-                          onClick={() => void handleShare()}
-                          type="button"
-                        >
-                          {isSharing ? (
-                            <LoaderCircle
-                              aria-hidden="true"
-                              className="size-4 animate-spin"
-                            />
+                          {filteredUsers.length > 0 ? (
+                            filteredUsers.map((user) => (
+                              <button
+                                aria-selected={selectedUserId === user.id}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none"
+                                key={user.id}
+                                onClick={() => {
+                                  setSelectedUserId(user.id);
+                                  setQuery("");
+                                  setIsPickerOpen(false);
+                                  setSuccess(null);
+                                }}
+                                role="option"
+                                type="button"
+                              >
+                                <UserAvatar user={user} />
+                                <span className="min-w-0">
+                                  <span className="block truncate text-sm font-semibold text-slate-900">
+                                    {user.name}
+                                  </span>
+                                  <span className="block truncate text-sm text-slate-500">
+                                    {user.email}
+                                  </span>
+                                </span>
+                              </button>
+                            ))
                           ) : (
-                            <UserPlus aria-hidden="true" className="size-4" />
+                            <p className="px-4 py-6 text-center text-sm text-slate-500">
+                              {availableUsers.length === 0
+                                ? "Everyone registered already has access."
+                                : "No registered people match your search."}
+                            </p>
                           )}
-                          {isSharing ? "Sharing…" : "Grant access"}
-                        </button>
-                      </div>
+                        </div>
+                      )}
                     </div>
+
+                    {selectedUser && (
+                      <div className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3 sm:flex-row sm:items-center">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <UserAvatar user={selectedUser} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-slate-900">
+                              {selectedUser.name}
+                            </span>
+                            <span className="block truncate text-xs text-slate-600">
+                              {selectedUser.email}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={`Access level for ${selectedUser.name}`}
+                            className="h-10 rounded-lg border border-indigo-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                            disabled={isSharing}
+                            onChange={(event) =>
+                              setSelectedRole(event.target.value as ShareRole)
+                            }
+                            value={selectedRole}
+                          >
+                            <option value="editor">Editor</option>
+                            <option value="viewer">Viewer</option>
+                          </select>
+                          <button
+                            className="inline-flex h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                            disabled={isSharing}
+                            onClick={() => void handleShare()}
+                            type="button"
+                          >
+                            {isSharing && (
+                              <LoaderCircle
+                                aria-hidden="true"
+                                className="size-4 animate-spin"
+                              />
+                            )}
+                            {isSharing ? "Sharing…" : "Share"}
+                          </button>
+                          <button
+                            aria-label={`Clear ${selectedUser.name}`}
+                            className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-white"
+                            disabled={isSharing}
+                            onClick={() => setSelectedUserId("")}
+                            type="button"
+                          >
+                            <X aria-hidden="true" className="size-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {error && (
                       <p
@@ -409,94 +520,166 @@ export function ShareDialog({
                       </p>
                     )}
 
-                    <section aria-labelledby="collaborators-title">
-                      <div className="mb-3 flex items-center gap-2">
-                        <Users
-                          aria-hidden="true"
-                          className="size-4 text-slate-500"
-                        />
-                        <h3
-                          className="text-sm font-semibold text-slate-800"
-                          id="collaborators-title"
-                        >
-                          People with access
-                        </h3>
-                      </div>
-                      {collaborators.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-                          This document has not been shared yet.
-                        </div>
-                      ) : (
-                        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                          {collaborators.map((collaborator) => (
-                            <li
-                              className="flex items-center gap-3 px-3 py-3"
-                              key={collaborator.id}
+                    <section aria-labelledby="people-with-access-title">
+                      <h3
+                        className="mb-3 text-base font-semibold text-slate-900"
+                        id="people-with-access-title"
+                      >
+                        People with access
+                      </h3>
+                      <ul className="space-y-1">
+                        {currentUser && (
+                          <li className="flex items-center gap-3 rounded-xl px-2 py-2.5">
+                            <UserAvatar user={currentUser} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-slate-900">
+                                {currentUser.name} (you)
+                              </span>
+                              <span className="block truncate text-xs text-slate-500">
+                                {currentUser.email}
+                              </span>
+                            </span>
+                            <span className="text-sm font-medium text-slate-400">Owner</span>
+                          </li>
+                        )}
+
+                        {collaborators.map((collaborator) => (
+                          <li
+                            className="relative flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-slate-50"
+                            key={collaborator.id}
+                          >
+                            <UserAvatar user={collaborator.user} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-slate-900">
+                                {collaborator.user.name}
+                              </span>
+                              <span className="block truncate text-xs text-slate-500">
+                                {collaborator.user.email}
+                              </span>
+                            </span>
+                            <button
+                              aria-expanded={roleMenuId === collaborator.id}
+                              aria-haspopup="menu"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium capitalize text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                              disabled={managingShareId === collaborator.id}
+                              onPointerDown={(event) => event.stopPropagation()}
+                              onClick={() =>
+                                setRoleMenuId((current) =>
+                                  current === collaborator.id ? null : collaborator.id,
+                                )
+                              }
+                              type="button"
                             >
-                              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
-                                {collaborator.user.name.charAt(0).toUpperCase()}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-semibold text-slate-900">
-                                  {collaborator.user.name}
-                                </span>
-                                <span className="block truncate text-xs text-slate-500">
-                                  {collaborator.user.email}
-                                </span>
-                              </span>
-                              <select
-                                aria-label={`Access level for ${collaborator.user.name}`}
-                                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:opacity-50"
-                                disabled={managingShareId === collaborator.id}
-                                onChange={(event) =>
-                                  void handleRoleChange(
-                                    collaborator,
-                                    event.target.value as ShareRole,
-                                  )
-                                }
-                                value={collaborator.role}
+                              {managingShareId === collaborator.id ? (
+                                <LoaderCircle
+                                  aria-hidden="true"
+                                  className="size-4 animate-spin"
+                                />
+                              ) : (
+                                <>
+                                  {collaborator.role}
+                                  <ChevronDown aria-hidden="true" className="size-4" />
+                                </>
+                              )}
+                            </button>
+
+                            {roleMenuId === collaborator.id && (
+                              <div
+                                className="absolute right-0 top-12 z-40 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-2 shadow-2xl"
+                                ref={roleMenuRef}
+                                role="menu"
                               >
-                                <option value="editor">Can edit</option>
-                                <option value="viewer">Can view</option>
-                              </select>
-                              <span
-                                className="hidden text-slate-400 sm:inline-flex"
-                                title={
-                                  collaborator.role === "editor"
-                                    ? "Can edit"
-                                    : "View only"
-                                }
-                              >
-                                {collaborator.role === "editor" ? (
-                                  <Pencil aria-hidden="true" className="size-4" />
-                                ) : (
-                                  <Eye aria-hidden="true" className="size-4" />
-                                )}
-                              </span>
-                              <button
-                                aria-label={`Remove access for ${collaborator.user.name}`}
-                                className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-100 disabled:opacity-40"
-                                disabled={managingShareId === collaborator.id}
-                                onClick={() => void handleRemove(collaborator)}
-                                title="Remove access"
-                                type="button"
-                              >
-                                {managingShareId === collaborator.id ? (
-                                  <LoaderCircle
+                                <button
+                                  className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
+                                  onClick={() =>
+                                    void handleRoleChange(collaborator, "viewer")
+                                  }
+                                  role="menuitem"
+                                  type="button"
+                                >
+                                  <span className="mt-0.5 w-5 text-indigo-600">
+                                    {collaborator.role === "viewer" && (
+                                      <Check aria-hidden="true" className="size-5" />
+                                    )}
+                                  </span>
+                                  <Eye aria-hidden="true" className="mt-0.5 size-4 text-slate-500" />
+                                  <span>
+                                    <span className="block text-sm font-medium text-slate-900">
+                                      Viewer
+                                    </span>
+                                    <span className="block text-xs text-slate-500">
+                                      Can open and read
+                                    </span>
+                                  </span>
+                                </button>
+                                <button
+                                  className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
+                                  onClick={() =>
+                                    void handleRoleChange(collaborator, "editor")
+                                  }
+                                  role="menuitem"
+                                  type="button"
+                                >
+                                  <span className="mt-0.5 w-5 text-indigo-600">
+                                    {collaborator.role === "editor" && (
+                                      <Check aria-hidden="true" className="size-5" />
+                                    )}
+                                  </span>
+                                  <Pencil
                                     aria-hidden="true"
-                                    className="size-4 animate-spin"
+                                    className="mt-0.5 size-4 text-slate-500"
                                   />
-                                ) : (
+                                  <span>
+                                    <span className="block text-sm font-medium text-slate-900">
+                                      Editor
+                                    </span>
+                                    <span className="block text-xs text-slate-500">
+                                      Can rename and edit
+                                    </span>
+                                  </span>
+                                </button>
+                                <div className="my-2 border-t border-slate-200" />
+                                <button
+                                  aria-disabled="true"
+                                  className="flex w-full cursor-not-allowed items-center gap-3 px-4 py-2.5 text-left text-slate-400"
+                                  disabled
+                                  role="menuitem"
+                                  title="Transfer ownership is not implemented yet"
+                                  type="button"
+                                >
+                                  <Crown aria-hidden="true" className="size-4" />
+                                  <span className="text-sm font-medium">
+                                    Transfer ownership
+                                    <span className="ml-2 text-xs">Coming soon</span>
+                                  </span>
+                                </button>
+                                <button
+                                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+                                  onClick={() => void handleRemove(collaborator)}
+                                  role="menuitem"
+                                  type="button"
+                                >
                                   <Trash2 aria-hidden="true" className="size-4" />
-                                )}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                                  Remove access
+                                </button>
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     </section>
                   </>
                 )}
+              </div>
+
+              <div className="flex justify-end border-t border-slate-100 px-5 py-4 sm:px-7">
+                <button
+                  className="h-10 rounded-full bg-indigo-600 px-6 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+                  onClick={() => setIsOpen(false)}
+                  type="button"
+                >
+                  Done
+                </button>
               </div>
             </div>
           </div>,
